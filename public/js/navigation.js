@@ -117,7 +117,7 @@ export function navigateHome(pushUrl = true) {
   state.view = 'home';
   $('view-home').classList.remove('hidden');
   $('view-workspace').classList.add('hidden');
-  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Studio';
+  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
   document.title = `${brandName} — ${state.config.brand.heroHeading || ''}`;
   if (pushUrl && global.history && global.history.pushState) {
     global.history.pushState({}, '', '/');
@@ -144,7 +144,7 @@ export function openTool(toolId, pushUrl = true) {
   $('dropzone-formats').textContent = tool.formats;
   $('summary-tool-name').textContent = tool.shortName;
 
-  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Studio';
+  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
   document.title = `${tool.title} — ${brandName}`;
 
   const isMedley = tool.id === 'medley';

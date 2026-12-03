@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PureMP3 — 100% Fluid Intrinsic Design System (Zero Hardcoded Pixel Rules)
+   Audio Slice Lab — 100% Fluid Intrinsic Design System (Zero Hardcoded Pixel Rules)
    Scales and self-aligns continuously across every viewport, container, and
    root font-size preference using rem, clamp(), cqi, auto-fit, and @container.
    ========================================================================== */
@@ -673,6 +673,134 @@ body {
   border-color: var(--border-accent);
 }
 
+.home-guide {
+  margin-top: clamp(2.5rem, 5vw, 4.5rem);
+  padding: clamp(1.25rem, 3.5vw, 3rem);
+  border: var(--border-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.guide-header {
+  max-width: 46rem;
+}
+
+.guide-kicker {
+  display: block;
+  margin-bottom: 0.6rem;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.home-guide h2,
+.home-guide h3,
+.home-guide p {
+  margin: 0;
+}
+
+.guide-header h2 {
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 1.15rem + 1.2vw, 2.2rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.guide-header > p,
+.guide-section-heading > p {
+  max-width: 65ch;
+  margin-top: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.guide-section {
+  margin-top: clamp(2rem, 4vw, 3rem);
+  padding-top: clamp(2rem, 4vw, 3rem);
+  border-top: var(--border-hairline) solid var(--border-subtle);
+}
+
+.guide-section-heading h2 {
+  font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.55rem);
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+
+.guide-steps,
+.guide-faq-grid {
+  display: grid;
+  gap: var(--gap-grid);
+  margin-top: 1.5rem;
+}
+
+.guide-steps {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.guide-steps li,
+.guide-formats-note,
+.guide-faq {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.35rem);
+  border: var(--border-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.guide-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.home-guide h3 {
+  font-size: 0.98rem;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.guide-steps p,
+.guide-formats-note p,
+.guide-faq p {
+  margin-top: 0.55rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.guide-formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+.guide-formats-note {
+  background: var(--bg-accent-soft);
+}
+
+.guide-faq-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+
+.guide-faq {
+  background: transparent;
+}
+
 /* Active Tool Studio Workspace — Intrinsic Two-Zone Split */
 .workspace-header {
   margin-bottom: clamp(1rem, 2vw, 1.4rem);
@@ -1226,17 +1354,12 @@ body {
   height: 35%;
   border-radius: var(--radius-pill);
   background: linear-gradient(#a68aff, #4bbfb9);
-  animation: sound-wave 2.4s ease-in-out infinite alternate;
+  opacity: 0.75;
 }
 
-.hero-wave span:nth-child(3n) { height: 85%; animation-delay: -0.8s; }
-.hero-wave span:nth-child(3n + 1) { height: 55%; animation-delay: -1.5s; }
-.hero-wave span:nth-child(4n) { height: 100%; animation-delay: -0.4s; }
-
-@keyframes sound-wave {
-  from { transform: scaleY(0.55); opacity: 0.65; }
-  to { transform: scaleY(1); opacity: 1; }
-}
+.hero-wave span:nth-child(3n) { height: 85%; }
+.hero-wave span:nth-child(3n + 1) { height: 55%; }
+.hero-wave span:nth-child(4n) { height: 100%; }
 
 .cat-pill,
 .sidebar-nav-btn,
@@ -1261,35 +1384,19 @@ body {
 .tool-bento-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, var(--card-tint), transparent 60%), var(--bg-surface);
+  background: var(--bg-surface);
   border-radius: var(--radius-xl);
   transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.tool-bento-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: var(--space-card);
-  width: 2.5rem;
-  height: 3px;
-  border-radius: 0 0 1rem 1rem;
-  background: var(--card-highlight);
-}
-
-.tool-bento-card:nth-child(3n + 2) {
-  --card-tint: rgba(242, 125, 162, 0.11);
-  --card-highlight: #ed8aaa;
-}
-
-.tool-bento-card:nth-child(3n) {
-  --card-tint: rgba(65, 189, 180, 0.11);
-  --card-highlight: #48b9b1;
+.tool-bento-card .text-xs.text-secondary {
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
 
 .tool-bento-card:hover,
 .tool-bento-card:focus-visible {
-  transform: translateY(-0.3rem);
+  transform: translateY(-0.125rem);
   border-color: var(--card-highlight);
   box-shadow: var(--shadow-md);
 }
@@ -1302,7 +1409,7 @@ body {
 
 .tool-bento-card:hover .tool-icon-box,
 .tool-bento-card:focus-visible .tool-icon-box {
-  transform: rotate(-6deg) scale(1.08);
+  transform: scale(1.04);
 }
 
 .tool-bento-card > .row-between span:last-child {

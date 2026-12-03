@@ -16,7 +16,7 @@ export function hydrateStaticShell() {
   } else {
     brandMark.textContent = brand.mark || '♪';
   }
-  $('brand-title').textContent = brand.name || 'Audio Studio';
+  $('brand-title').textContent = brand.name || 'Audio Slice Lab';
   $('brand-sub').textContent = brand.tagline || '';
   $('hero-eyebrow').textContent = brand.heroEyebrow || '';
   $('hero-heading').textContent = brand.heroHeading || '';
@@ -102,7 +102,7 @@ export function hydrateStaticShell() {
 
   // Dynamic Footer Year & Legal Links
   const currentYear = new Date().getFullYear();
-  $('footer-copy').textContent = `© ${currentYear} ${brand.name || 'Audio Studio'} — ${brand.footerNote || ''}`;
+  $('footer-copy').textContent = `© ${currentYear} ${brand.name || 'Audio Slice Lab'} — ${brand.footerNote || ''}`;
   $('footer-links').innerHTML = legalPages
     .map((p) => `<button type="button" data-legal-id="${p.id}">${p.title}</button>`)
     .join('');

@@ -1,4 +1,4 @@
-# PureMP3 Studio
+# Audio Slice Lab
 
 Config-driven audio editing and MP3 conversion in the browser. Audio is never
 uploaded. The Python standard-library backend provides configuration, usage

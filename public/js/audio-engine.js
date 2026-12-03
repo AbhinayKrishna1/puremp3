@@ -1,5 +1,5 @@
 /**
- * PureMP3 — Context-Dynamic Web Audio DSP, MP3 & ZIP Engine
+ * Audio Slice Lab — Context-Dynamic Web Audio DSP, MP3 & ZIP Engine
  * Derives sample rates, channel counts, adaptive silence thresholds, and waveform
  * bucket density dynamically from the runtime audio hardware and media stream.
  */
