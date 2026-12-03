@@ -1,4 +1,6 @@
 import concurrent.futures
+import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -184,6 +186,56 @@ class ServerTests(unittest.TestCase):
         for value in ["unknown", "'; DROP TABLE tool_stats;--", None, 1, [], {}]:
             self.assertEqual(self.post("/api/stats/track", {"tool_id": value})[0], 400)
         self.assertEqual(json.loads(self.request("/api/stats/summary")[2])["total_conversions"], 0)
+
+    def test_razorpay_checkout_verification_and_replay(self):
+        client = Mock()
+        client.order.create.return_value = {"id": "order_test123", "amount": 9900, "currency": "INR"}
+        client.payment.fetch.return_value = {
+            "id": "pay_test123", "order_id": "order_test123",
+            "amount": 9900, "currency": "INR", "status": "captured",
+        }
+        with patch.dict(os.environ, {"RAZORPAY_KEY_ID": "test-key", "RAZORPAY_KEY_SECRET": "test-secret"}), \
+                patch.object(server.razorpay, "Client", return_value=client):
+            status, created = self.post("/api/razorpay/create-order", {"plan_id": "india", "amount": 100})
+            self.assertEqual(status, 200)
+            self.assertEqual((created["amount"], created["currency"]), (9900, "INR"))
+            self.assertEqual(client.order.create.call_args.args[0]["amount"], 9900)
+            signature = hmac.new(b"test-secret", b"order_test123|pay_test123", hashlib.sha256).hexdigest()
+            body = {"razorpay_order_id": "order_test123", "razorpay_payment_id": "pay_test123",
+                    "razorpay_signature": signature, "plan_id": "global"}
+            self.assertEqual(self.post("/api/razorpay/verify-payment", {**body, "razorpay_signature": "0" * 64})[0], 400)
+            self.assertEqual(self.post("/api/razorpay/verify-payment", {**body, "razorpay_order_id": "order_unknown"})[0], 400)
+            self.assertEqual(self.post("/api/razorpay/verify-payment", {})[0], 400)
+            client.payment.fetch.return_value["status"] = "authorized"
+            self.assertEqual(self.post("/api/razorpay/verify-payment", body)[0], 400)
+            client.payment.fetch.return_value["status"] = "captured"
+            client.payment.fetch.return_value["amount"] = 100
+            self.assertEqual(self.post("/api/razorpay/verify-payment", body)[0], 400)
+            client.payment.fetch.return_value["amount"] = 9900
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: self.post("/api/razorpay/verify-payment", body), range(2)))
+            self.assertTrue(all(status == 200 for status, _ in results))
+            first, second = (data for _, data in results)
+            self.assertEqual(first["license_key"], second["license_key"])
+            self.assertEqual(first["plan"], "30-Day Pro Pass (india)")
+            with server.database() as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM licenses").fetchone()[0], 1)
+            self.assertEqual(self.post("/api/pro/verify", {"token": first["token"]})[1]["valid"], True)
+            server.revoke_license(first["license_key"])
+            self.assertEqual(self.post("/api/razorpay/verify-payment", body)[0], 400)
+
+    def test_razorpay_order_validation_and_provider_errors(self):
+        client = Mock()
+        with patch.dict(os.environ, {"RAZORPAY_KEY_ID": "test-key", "RAZORPAY_KEY_SECRET": "test-secret"}), \
+                patch.object(server.razorpay, "Client", return_value=client):
+            self.assertEqual(self.post("/api/razorpay/create-order", {"plan_id": "unknown"})[0], 400)
+            self.httpd.config["monetization"]["pro"]["plans"][0]["amountPaise"] = 99
+            self.assertEqual(self.post("/api/razorpay/create-order", {"plan_id": "india"})[0], 500)
+            self.httpd.config["monetization"]["pro"]["plans"][0]["amountPaise"] = 9900
+            client.order.create.side_effect = server.RazorpayAuthenticationError()
+            self.assertEqual(self.post("/api/razorpay/create-order", {"plan_id": "india"})[0], 401)
+            client.order.create.side_effect = server.razorpay.errors.ServerError("provider failure")
+            self.assertEqual(self.post("/api/razorpay/create-order", {"plan_id": "india"})[0], 500)
 
     def test_parallel_stats_are_atomic(self):
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:

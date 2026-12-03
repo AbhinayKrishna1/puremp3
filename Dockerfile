@@ -15,6 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     APP_BASE_URL=http://127.0.0.1:8080
 
 WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
 RUN groupadd --gid 10001 puremp3 \
     && useradd --uid 10001 --gid puremp3 --no-create-home puremp3 \
     && mkdir /data \

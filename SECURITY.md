@@ -20,9 +20,11 @@ files, contact messages, or signing secrets in issues.
 - The backend, filesystem administrators, and TLS reverse proxy are trusted.
   There is no remote license-administration endpoint. Filesystem access allows
   issuing/revoking licenses and reading contact messages.
-- Pro licensing validates entitlements, not payment. An operator must verify
-  payment before issuing a key. There is no demo key, auto-provisioning,
-  client-only activation, or offline verification fallback.
+- Python checkout verifies Razorpay signatures and checks that payment is
+  captured for the stored order, amount, and currency before issuing a license.
+  Manual license issuance remains an operator responsibility. The Cloudflare
+  Worker checkout is not covered by these protections and must not be used
+  for payments until replay-safe fulfillment is implemented.
 - All audio features are delivered as JavaScript. A user can modify browser
   code/state to bypass local UI gates. This design cannot enforce unbypassable
   paid audio processing; genuinely protected services would require separate
@@ -30,7 +32,7 @@ files, contact messages, or signing secrets in issues.
 
 ## Implemented controls
 
-- Random 256-bit license keys; only SHA-256 hashes stored in the new `licenses`
+- Random 256-bit manually issued keys and HMAC-derived checkout keys; only SHA-256 hashes stored in the `licenses`
   table. Access tokens contain a key hash, deadline, and full HMAC-SHA256
   signature, not the raw key. Tokens last at most one hour and verification
   checks the database for revocation and license expiry. Batch actions reverify.

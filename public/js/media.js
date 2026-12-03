@@ -3,6 +3,7 @@ import { seedClipsForDuration } from './configuration.js';
 import { requireProAccess } from './backend.js';
 import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
 import { openProModal } from './dialogs.js';
+import { renderIcon } from './icons.js';
 
 export async function handleSelectedFiles(fileList) {
   if (!fileList || !fileList.length) return;
@@ -254,7 +255,7 @@ export function renderMedleyList() {
   if (!state.medleySongs.length) {
     list.innerHTML = `
       <div id="medley-empty-dz" class="dropzone">
-        <div class="dropzone-icon">💃</div>
+        <div class="dropzone-icon">${renderIcon('layers', 'ui-icon')}</div>
         <div class="text-md font-bold">Select 2 or More Songs for Your Medley</div>
         <div class="text-xs text-muted">Choose multiple tracks and customize start &amp; end timestamps for each</div>
       </div>

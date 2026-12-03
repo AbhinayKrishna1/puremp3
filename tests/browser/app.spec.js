@@ -43,6 +43,60 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => { throw error; });
 });
 
+test('checkout reports failures and retries payment verification without a second order', async ({ page }) => {
+  let orderCount = 0;
+  let verificationCount = 0;
+  await page.route('https://checkout.razorpay.com/v1/checkout.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.Razorpay = class {
+      constructor(options) { this.options = options; window.testCheckout = this; }
+      on(event, handler) { this[event] = handler; }
+      open() {}
+    };`,
+  }));
+  await page.route('**/api/razorpay/create-order', (route) => {
+    orderCount += 1;
+    return route.fulfill({ json: {
+      order_id: 'order_test', key_id: 'rzp_test_example', amount: 9900, currency: 'INR',
+    } });
+  });
+  await page.route('**/api/razorpay/verify-payment', (route) => {
+    verificationCount += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      razorpay_order_id: 'order_test', razorpay_payment_id: 'pay_test', razorpay_signature: 'abc',
+    });
+    if (verificationCount === 1) return route.fulfill({ status: 500, json: { error: 'Temporary failure' } });
+    return route.fulfill({ json: {
+      ok: true, token: 'test-token', license_key: 'test-license',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+    } });
+  });
+  await page.goto('/');
+  await page.locator('#pro-header-btn').click();
+  await page.locator('#pro-razorpay-btn').click();
+  await expect.poll(() => page.evaluate(() => Boolean(window.testCheckout))).toBe(true);
+  await page.evaluate(() => window.testCheckout.options.modal.ondismiss());
+  await expect(page.locator('#pro-feedback-msg')).toContainText('Checkout closed');
+  await page.locator('#pro-razorpay-btn').click();
+  await page.evaluate(() => window.testCheckout['payment.failed']({ error: { description: 'Payment declined' } }));
+  await expect(page.locator('#pro-feedback-msg')).toContainText('Payment declined');
+  await page.locator('#pro-razorpay-btn').click();
+  await page.evaluate(() => window.testCheckout.options.handler({
+    razorpay_order_id: 'order_test', razorpay_payment_id: 'pay_test', razorpay_signature: 'abc',
+  }));
+  await expect(page.locator('#pro-feedback-msg')).toContainText('Temporary failure');
+  await expect(page.locator('#pro-razorpay-btn')).toBeDisabled();
+  await page.reload();
+  await page.locator('#pro-header-btn').click();
+  await expect(page.locator('#pro-feedback-msg')).toContainText('verification is pending');
+  await expect(page.locator('#pro-razorpay-btn')).toBeDisabled();
+  await page.locator('#pro-payment-retry-btn').click();
+  await expect(page.locator('#pro-feedback-msg')).toContainText('Payment successful');
+  await expect(page.locator('#pro-key-input')).toHaveValue('test-license');
+  expect(orderCount).toBe(3);
+  expect(verificationCount).toBe(2);
+});
+
 test('modules initialize all tools, deep links, legal pages, and persistent theme', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#brand-title')).toHaveText('Audio Slice Lab');

@@ -4,6 +4,7 @@ import { renderAdSlots } from './shell.js';
 import { drawWaveform } from './media.js';
 import { showError } from './processing.js';
 import { openProModal } from './dialogs.js';
+import { renderIcon } from './icons.js';
 
 export function initTheme() {
   const saved = localStorage.getItem(STORAGE_KEYS.theme);
@@ -20,7 +21,7 @@ export function initTheme() {
 
 export function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
-  $('theme-toggle-btn').textContent = theme === 'dark' ? '☀' : '☾';
+  $('theme-toggle-btn').innerHTML = theme === 'dark' ? renderIcon('sun', 'ui-icon-sm') : renderIcon('moon', 'ui-icon-sm');
 }
 
 export async function initBackendState() {
@@ -61,15 +62,29 @@ export async function trackConversionStat(toolId) {
 
 let proExpiryTimer;
 
-export function activateProUI(expiresAt) {
+const MAX_TIMEOUT_MS = 2147483647; // Avoid 32-bit signed int overflow on >24.8-day passes
+
+function scheduleExpiryCheck(expiresAt) {
   clearTimeout(proExpiryTimer);
+  const remainingMs = Math.max(0, expiresAt * 1000 - Date.now());
+  if (remainingMs <= 0) {
+    deactivateProUI();
+    return;
+  }
+  proExpiryTimer = setTimeout(() => {
+    if (Date.now() >= expiresAt * 1000) deactivateProUI();
+    else scheduleExpiryCheck(expiresAt);
+  }, Math.min(MAX_TIMEOUT_MS, remainingMs));
+}
+
+export function activateProUI(expiresAt) {
   state.isPro = true;
   const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
   const btn = $('pro-header-btn');
   btn.textContent = proCfg.activeLabel || '✓ Pro Active';
   btn.classList.add('pro-unlocked');
   renderAdSlots();
-  proExpiryTimer = setTimeout(deactivateProUI, Math.max(0, expiresAt * 1000 - Date.now()));
+  scheduleExpiryCheck(expiresAt);
 }
 
 export function deactivateProUI() {

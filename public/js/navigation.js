@@ -1,6 +1,10 @@
 import { global, state, $ } from './state.js';
 import { drawWaveform, renderTrimModeUI, renderMedleyList } from './media.js';
-import { updateInspectorSummary, hideError } from './processing.js';
+import { updateInspectorSummary, hideError, escapeHTML } from './processing.js';
+import { renderIcon } from './icons.js';
+import { refreshSlidingPills } from './hover-fx.js';
+
+let searchQuery = '';
 
 export function getDynamicCategories() {
   const unique = [];
@@ -10,14 +14,18 @@ export function getDynamicCategories() {
   return unique;
 }
 
+function setDocumentView(viewName) {
+  document.body.dataset.view = viewName;
+}
+
 export function renderNavigation() {
   const homeActive = state.view === 'home';
   const strip = $('tool-strip');
-  let stripHtml = `<button type="button" class="strip-tab ${homeActive ? 'active' : ''}" data-nav="home">🏠 All ${state.tools.length} Tools</button>`;
+  let stripHtml = `<button type="button" class="strip-tab ${homeActive ? 'active' : ''}" data-nav="home">${renderIcon('grid', 'ui-icon-sm')} All Tools</button>`;
   stripHtml += state.tools
     .map((t) => {
       const isAct = state.view === 'workspace' && state.activeTool && state.activeTool.id === t.id;
-      return `<button type="button" class="strip-tab ${isAct ? 'active' : ''}" data-tool="${t.id}">${t.icon} ${t.shortName}</button>`;
+      return `<button type="button" class="strip-tab ${isAct ? 'active' : ''}" data-tool="${t.id}">${renderIcon(t.icon, 'ui-icon-sm')} ${escapeHTML(t.shortName)}</button>`;
     })
     .join('');
   strip.innerHTML = stripHtml;
@@ -31,19 +39,19 @@ export function renderNavigation() {
   const groups = getDynamicCategories();
   let sideHtml = `
     <button type="button" class="sidebar-nav-btn ${homeActive ? 'active' : ''}" data-nav="home">
-      <span>🏠</span> <span class="truncate">All ${state.tools.length} Tools</span>
+      ${renderIcon('grid', 'ui-icon-sm')} <span class="truncate">All Tools</span>
     </button>
   `;
   for (const grp of groups) {
-    sideHtml += `<div class="sidebar-group-title">${grp}</div>`;
+    sideHtml += `<div class="sidebar-group-title">${escapeHTML(grp)}</div>`;
     sideHtml += state.tools
       .filter((t) => t.category === grp)
       .map((t) => {
         const isAct = state.view === 'workspace' && state.activeTool && state.activeTool.id === t.id;
         return `
           <button type="button" class="sidebar-nav-btn ${isAct ? 'active' : ''}" data-tool="${t.id}">
-            <span>${t.icon}</span>
-            <span class="truncate">${t.shortName}</span>
+            ${renderIcon(t.icon, 'ui-icon-sm')}
+            <span class="truncate">${escapeHTML(t.shortName)}</span>
           </button>
         `;
       })
@@ -54,46 +62,45 @@ export function renderNavigation() {
   sidebar.querySelectorAll('[data-tool]').forEach((b) =>
     b.addEventListener('click', () => openTool(b.getAttribute('data-tool')))
   );
+  refreshSlidingPills();
 }
 
-export function renderHomeDirectory() {
-  const categories = ['All', ...getDynamicCategories()];
-  const catWrap = $('category-filter');
-  catWrap.innerHTML = categories
-    .map(
-      (c) =>
-        `<button type="button" class="cat-pill ${state.categoryFilter === c ? 'active' : ''}" data-cat="${c}" aria-pressed="${state.categoryFilter === c}">${c}</button>`
-    )
-    .join('');
-
-  catWrap.querySelectorAll('[data-cat]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      state.categoryFilter = btn.getAttribute('data-cat');
-      renderHomeDirectory();
-    })
-  );
-
-  const filtered =
-    state.categoryFilter === 'All'
-      ? state.tools
-      : state.tools.filter((t) => t.category === state.categoryFilter);
+function renderToolCardsGrid() {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = state.tools.filter((t) => {
+    const matchesCat = state.categoryFilter === 'All' || t.category === state.categoryFilter;
+    if (!matchesCat) return false;
+    if (!q) return true;
+    const haystack = `${t.shortName} ${t.title} ${t.subtitle} ${t.formats} ${t.category}`.toLowerCase();
+    return haystack.includes(q);
+  });
 
   const grid = $('tools-bento-grid');
+  if (!filtered.length) {
+    grid.innerHTML = `
+      <div class="panel-card text-center stack-xs">
+        <strong class="text-md">No matching audio tools</strong>
+        <span class="text-xs text-muted">Try clearing your search filter or switching categories.</span>
+      </div>
+    `;
+    return;
+  }
+
   grid.innerHTML = filtered
     .map(
-      (t) => `
-      <article class="tool-bento-card" role="button" tabindex="0" data-open-tool="${t.id}">
-        <div class="stack-xs">
+      (t, idx) => `
+      <article class="tool-bento-card" role="button" tabindex="0" data-open-tool="${t.id}" data-tone="${escapeHTML(t.tone || 'blue')}" data-idx="${idx}">
+        <div>
           <div class="row-between">
-            <div class="tool-icon-box">${t.icon}</div>
-            <span class="tool-card-badge ${t.popular ? 'popular' : ''}">${t.badge || t.category}</span>
+            <div class="tool-icon-box">${renderIcon(t.icon, 'ui-icon')}</div>
+            <span class="tool-card-badge ${t.popular ? 'popular' : ''}">${escapeHTML(t.badge || t.category)}</span>
           </div>
-          <h2 class="text-md font-bold">${t.shortName}</h2>
-          <p class="text-xs text-secondary">${t.subtitle}</p>
+          <h2 class="tool-card-title">${escapeHTML(t.shortName)}</h2>
+          <p class="tool-card-desc">${escapeHTML(t.subtitle)}</p>
         </div>
-        <div class="row-between text-xs font-semibold text-accent">
-          <span>Open Studio</span>
-          <span>→</span>
+        <div class="tool-card-footer">
+          <span>${escapeHTML(t.formats || t.category)}</span>
+          <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
         </div>
       </article>
     `
@@ -112,9 +119,49 @@ export function renderHomeDirectory() {
   });
 }
 
+export function renderHomeDirectory() {
+  const categories = ['All', ...getDynamicCategories()];
+  const catWrap = $('category-filter');
+
+  catWrap.innerHTML = `
+    <div class="cat-pills-group">
+      ${categories
+        .map(
+          (c) =>
+            `<button type="button" class="cat-pill ${state.categoryFilter === c ? 'active' : ''}" data-cat="${escapeHTML(c)}" aria-pressed="${state.categoryFilter === c}">${escapeHTML(c)}</button>`
+        )
+        .join('')}
+    </div>
+    <div class="directory-search-wrap">
+      <span class="directory-search-icon">${renderIcon('search', 'ui-icon-sm')}</span>
+      <input id="tool-search-input" type="search" class="directory-search-input" placeholder="Search tools or formats (OPUS, MP4, medley...)" value="${escapeHTML(searchQuery)}" aria-label="Filter audio tools" />
+      <kbd class="directory-search-kbd" aria-hidden="true">/</kbd>
+    </div>
+  `;
+
+  catWrap.querySelectorAll('[data-cat]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      state.categoryFilter = btn.getAttribute('data-cat');
+      renderHomeDirectory();
+    })
+  );
+
+  const searchInp = $('tool-search-input');
+  if (searchInp) {
+    searchInp.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderToolCardsGrid();
+    });
+  }
+
+  renderToolCardsGrid();
+  refreshSlidingPills();
+}
+
 export function navigateHome(pushUrl = true) {
   global.PureAudioEngine.stopPreview();
   state.view = 'home';
+  setDocumentView('home');
   $('view-home').classList.remove('hidden');
   $('view-workspace').classList.add('hidden');
   const brandName = (state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
@@ -133,6 +180,7 @@ export function openTool(toolId, pushUrl = true) {
   if (!tool) return;
   state.activeTool = tool;
   state.view = 'workspace';
+  setDocumentView('workspace');
   state.trimMode = tool.defaultClipsMode || 'full';
 
   $('view-home').classList.add('hidden');
@@ -177,14 +225,14 @@ export function renderToolSpecificControls() {
   if (id === 'compress') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">📉 Target Maximum File Size</div>
+      <div class="section-label"><span>Target Maximum File Size</span></div>
       <div class="choice-grid-auto">
         ${(ad.compressTargetsMB || [])
           .map(
             (item) => `
           <button type="button" class="choice-card ${state.compressTargetMB === item.mb ? 'selected' : ''}" data-target-mb="${item.mb}">
-            <div class="text-sm font-bold">${item.label}</div>
-            <div class="text-xs text-muted">${item.sub}</div>
+            <div class="text-sm font-bold">${escapeHTML(item.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(item.sub)}</div>
           </button>`
           )
           .join('')}
@@ -203,14 +251,14 @@ export function renderToolSpecificControls() {
   if (id === 'booster') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">🔊 Volume Amplification Level (Soft-Clip Protected)</div>
+      <div class="section-label"><span>Output Gain &amp; Soft-Clip Limiter</span></div>
       <div class="choice-grid-auto">
         ${(ad.volumeBoostPresets || [])
           .map(
             (l) => `
           <button type="button" class="choice-card ${state.volumeMultiplier === l.multiplier ? 'selected' : ''}" data-boost="${l.multiplier}">
-            <div class="text-sm font-bold">${l.label}</div>
-            <div class="text-xs text-muted">${l.sub}</div>
+            <div class="text-sm font-bold">${escapeHTML(l.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(l.sub)}</div>
           </button>`
           )
           .join('')}
@@ -228,14 +276,14 @@ export function renderToolSpecificControls() {
   if (id === 'silence') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">⏭️ Minimum Silent Pause Length to Cut</div>
+      <div class="section-label"><span>Minimum Pause Threshold</span></div>
       <div class="choice-grid-auto">
         ${(ad.silencePresets || [])
           .map(
             (o) => `
           <button type="button" class="choice-card ${state.minSilenceSec === o.minSec ? 'selected' : ''}" data-sil="${o.minSec}">
-            <div class="text-sm font-bold">${o.label}</div>
-            <div class="text-xs text-muted">${o.sub}</div>
+            <div class="text-sm font-bold">${escapeHTML(o.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(o.sub)}</div>
           </button>`
           )
           .join('')}
@@ -253,9 +301,9 @@ export function renderToolSpecificControls() {
   if (id === 'mono') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">🎧 Adaptive Dual-Ear Channel Repair</div>
+      <div class="section-label"><span>Dual-Channel Phase &amp; Balance</span></div>
       <div class="text-sm text-secondary">
-        Automatically measures left and right channel energy and balances crisp, equal-loudness sound across both ears without halving signal strength.
+        Automatically measures left and right channel RMS energy and sums active signal across both ears without halving perceived loudness.
       </div>
     `;
     return;
@@ -264,7 +312,7 @@ export function renderToolSpecificControls() {
   if (id === 'speed') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">🌊 Playback Speed &amp; Reverb Preset</div>
+      <div class="section-label"><span>Playback Rate &amp; Convolution Space</span></div>
       <div class="choice-grid-auto">
         ${(ad.speedPresets || [])
           .map(
@@ -272,8 +320,8 @@ export function renderToolSpecificControls() {
           <button type="button" class="choice-card ${
             state.playbackRate === sp.rate && state.reverbAmount === sp.reverb ? 'selected' : ''
           }" data-rate="${sp.rate}" data-rev="${sp.reverb}">
-            <div class="text-sm font-bold">${sp.label}</div>
-            <div class="text-xs text-muted">${sp.sub}</div>
+            <div class="text-sm font-bold">${escapeHTML(sp.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(sp.sub)}</div>
           </button>`
           )
           .join('')}
@@ -292,13 +340,13 @@ export function renderToolSpecificControls() {
   if (id === 'looper') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label">🔁 Seamless Loop Count</div>
+      <div class="section-label"><span>Cycle Multiplier</span></div>
       <div class="choice-grid-compact">
         ${(ad.loopPresets || [])
           .map(
             (n) => `
           <button type="button" class="choice-card text-center ${state.loopCount === n ? 'selected' : ''}" data-loop="${n}">
-            <strong class="text-sm">${n}x Loop</strong>
+            <strong class="text-sm tabular">${n}×</strong>
           </button>`
           )
           .join('')}

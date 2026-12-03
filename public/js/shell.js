@@ -1,6 +1,10 @@
 import { global, state, $ } from './state.js';
-import { updateInspectorSummary } from './processing.js';
+import { updateInspectorSummary, escapeHTML } from './processing.js';
 import { openProModal, openLegal } from './dialogs.js';
+import { openTool, getDynamicCategories } from './navigation.js';
+import { renderIcon } from './icons.js';
+import { initSiteHoverSystem } from './hover-fx.js';
+import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
 
 export function hydrateStaticShell() {
   const { brand = {}, monetization = {}, audioDefaults = {}, legalPages = [] } = state.config;
@@ -12,82 +16,114 @@ export function hydrateStaticShell() {
     logo.src = brand.logo;
     logo.alt = '';
     brandMark.replaceChildren(logo);
-    $('brand-favicon').href = brand.logo;
+    const fav = $('brand-favicon');
+    if (fav) fav.href = brand.logo;
   } else {
-    brandMark.textContent = brand.mark || '♪';
+    brandMark.textContent = brand.mark || 'ASL';
   }
+
   $('brand-title').textContent = brand.name || 'Audio Slice Lab';
   $('brand-sub').textContent = brand.tagline || '';
-  $('hero-eyebrow').textContent = brand.heroEyebrow || '';
+  $('hero-eyebrow').innerHTML = `${renderIcon('shield', 'ui-icon-sm')} <span>${escapeHTML(brand.heroEyebrow || '')}</span>`;
   $('hero-heading').textContent = brand.heroHeading || '';
   $('hero-lead').textContent = brand.heroLead || '';
+  mountHeroSpectrumModule();
   $('breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
+
+  // Upgrade Dropzone Icon & Badges cleanly without emojis
+  const dzIcon = document.querySelector('#dropzone .dropzone-icon');
+  if (dzIcon) dzIcon.innerHTML = renderIcon('upload', 'ui-icon');
+  document.querySelectorAll('#dropzone .tool-card-badge:not(.interactive)').forEach((el, idx) => {
+    el.textContent = idx === 0 ? 'Zero Server Upload' : 'Instant Local DSP';
+  });
+  const trimHeading = document.querySelector('#trim-section .text-md.font-bold');
+  if (trimHeading) trimHeading.textContent = 'Audio Range Selection';
+  const medleyHeading = document.querySelector('#medley-area .section-label > span');
+  if (medleyHeading) medleyHeading.textContent = 'Multi-Track Medley Sequence';
 
   const acceptStr = (audioDefaults.acceptedExtensions || ['audio/*', 'video/*']).join(',');
   $('file-input').setAttribute('accept', acceptStr);
   $('medley-file-input').setAttribute('accept', acceptStr);
 
   const fadeSec = Number(audioDefaults.clipTransitionFadeSec || 0.35);
-  $('crossfade-label-text').textContent = `Smooth ${fadeSec}s transition fade between merged parts (eliminates clicks)`;
+  $('crossfade-label-text').textContent = `Smooth ${fadeSec}s crossfade between merged segments (prevents clicks)`;
 
-  // Medley Crossfade Dropdown
   const xfadeSel = $('medley-xfade-select');
   xfadeSel.innerHTML = (audioDefaults.medleyCrossfadeOptions || [])
-    .map((opt) => `<option value="${opt.seconds}" ${opt.default ? 'selected' : ''}>${opt.label}</option>`)
+    .map((opt) => `<option value="${opt.seconds}" ${opt.default ? 'selected' : ''}>${escapeHTML(opt.label)}</option>`)
     .join('');
 
-  // Hardware sample rate display (updates dynamically when a file is decoded)
   const hwKhz = (global.PureAudioEngine.getHardwareSampleRate() / 1000).toFixed(1);
   $('sample-rate-badge').textContent = `${hwKhz} kHz`;
 
-  // Dynamic Bitrate Cards
   renderBitrateCards();
 
-  // Dynamic Pro Header Button & Modal
+  // Pro Header Button & Modal
   const proCfg = monetization.pro || {};
-  const primaryPlan = (proCfg.plans || []).find((p) => p.featured) || (proCfg.plans || [])[0];
-  const priceSuffix = primaryPlan ? ` · ${primaryPlan.priceDisplay}` : '';
+  const plans = proCfg.plans || [];
+  let selectedPlan = plans.find((p) => p.featured) || plans[0] || { id: 'india', priceDisplay: '₹99' };
+  const priceSuffix = selectedPlan ? ` · ${selectedPlan.priceDisplay}` : '';
   $('pro-header-btn').textContent = `${proCfg.badgeLabel || 'Pro'}${priceSuffix}`;
   $('pro-eyebrow').textContent = `${proCfg.badgeLabel || 'PRO'} (${proCfg.passDays || 30} DAYS)`;
 
-  $('pro-perks-list').innerHTML = (proCfg.perks || []).map((perk) => `<li>${perk}</li>`).join('');
-  $('pro-plans-grid').innerHTML = (proCfg.plans || [])
-    .map(
-      (p) => `
-      <div class="choice-card text-center ${p.featured ? 'selected' : ''}" data-checkout-url="${p.checkoutUrl || ''}">
-        <div class="text-xs text-muted">${p.region}</div>
-        <div class="text-xl font-extrabold tabular">${p.priceDisplay}</div>
-        <div class="text-xs text-muted">${proCfg.passDays || 30}-Day ${p.subtext}</div>
-      </div>
-    `
-    )
-    .join('');
+  $('pro-perks-list').innerHTML = (proCfg.perks || []).map((perk) => `<li>${escapeHTML(perk)}</li>`).join('');
 
-  $('pro-plans-grid').querySelectorAll('[data-checkout-url]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const url = card.getAttribute('data-checkout-url');
-      if (url) global.open(url, '_blank', 'noopener');
+  const renderPlanSelection = () => {
+    $('pro-plans-grid').innerHTML = plans
+      .map(
+        (p) => `
+        <button type="button" class="choice-card text-center ${selectedPlan && p.id === selectedPlan.id ? 'selected' : ''}" data-plan-id="${escapeHTML(p.id)}">
+          <div class="text-xs text-muted">${escapeHTML(p.region)}</div>
+          <div class="text-xl font-extrabold tabular">${escapeHTML(p.priceDisplay)}</div>
+          <div class="text-xs text-muted">${proCfg.passDays || 30}-Day ${escapeHTML(p.subtext)}</div>
+        </button>
+      `
+      )
+      .join('');
+
+    let payBtn = $('pro-razorpay-btn');
+    if (!payBtn) {
+      payBtn = document.createElement('button');
+      payBtn.id = 'pro-razorpay-btn';
+      payBtn.type = 'button';
+      payBtn.className = 'btn btn-primary btn-lg w-full sub-divider';
+      $('pro-plans-grid').insertAdjacentElement('afterend', payBtn);
+      payBtn.addEventListener('click', () => startRazorpayCheckout(selectedPlan));
+    }
+    payBtn.textContent = `Pay ${selectedPlan.priceDisplay} via UPI / Card →`;
+
+    $('pro-plans-grid').querySelectorAll('[data-plan-id]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const chosen = plans.find((x) => x.id === card.getAttribute('data-plan-id'));
+        if (chosen) {
+          selectedPlan = chosen;
+          renderPlanSelection();
+          restoreRazorpayPayment();
+        }
+      });
     });
-  });
+  };
 
-  $('pro-key-label').textContent = 'Enter Pro License Key';
-  $('pro-key-input').placeholder = 'PM3-...';
+  renderPlanSelection();
+  restoreRazorpayPayment();
 
-  // Dynamic AdSense / Display Slots
+  $('pro-key-label').textContent = 'Already have a Pro Key? Enter to activate';
+  $('pro-key-input').placeholder = 'ASL1-... or PM3-...';
+
   renderAdSlots();
 
-  // Dynamic Partner / Affiliate Card
+  // Partner / Workflow Card
   const aff = monetization.affiliate || {};
   const partnerEl = $('partner-card-slot');
   if (aff.enabled) {
     partnerEl.classList.remove('hidden');
     partnerEl.innerHTML = `
       <div class="stack-xs">
-        <div class="text-xs font-bold text-warning">${aff.eyebrow || ''}</div>
-        <div class="text-sm font-bold">${aff.heading || ''}</div>
-        <div class="text-xs text-muted">${aff.description || ''}</div>
+        <div class="text-xs font-bold text-muted">${escapeHTML(aff.eyebrow || '')}</div>
+        <div class="text-sm font-bold">${escapeHTML(aff.heading || '')}</div>
+        <div class="text-xs text-muted">${escapeHTML(aff.description || '')}</div>
       </div>
-      <a id="partner-cta-link" href="${aff.ctaUrl || '#'}" class="btn btn-sm shrink-0">${aff.ctaLabel || 'Learn More →'}</a>
+      <a id="partner-cta-link" href="${escapeHTML(aff.ctaUrl || '#')}" class="btn btn-sm shrink-0">${escapeHTML(aff.ctaLabel || 'Learn More →')}</a>
     `;
     const ctaLink = $('partner-cta-link');
     if (aff.ctaUrl === '#pro') {
@@ -100,11 +136,126 @@ export function hydrateStaticShell() {
     partnerEl.classList.add('hidden');
   }
 
-  // Dynamic Footer Year & Legal Links
+  // Enterprise Multi-Column Sitemap Footer + Legal Row
+  renderEnterpriseFooter(brand, legalPages);
+  bindGlobalSearchShortcut();
+  initSiteHoverSystem();
+}
+
+function mountHeroSpectrumModule() {
+  const hero = document.querySelector('.home-hero');
+  if (!hero || hero.querySelector('.hero-dsp-module')) return;
+
+  const copyCol = document.createElement('div');
+  copyCol.className = 'hero-copy-col';
+  while (hero.firstChild) {
+    copyCol.appendChild(hero.firstChild);
+  }
+  hero.appendChild(copyCol);
+
+  const dsp = document.createElement('aside');
+  dsp.className = 'hero-dsp-module';
+  dsp.setAttribute('aria-hidden', 'true');
+
+  const durations = [1.4, 1.9, 1.25, 2.1, 1.55, 1.3, 1.85, 1.15, 2.0, 1.45, 1.7, 1.35, 1.95, 1.5, 1.2, 1.75, 1.6, 1.4, 2.05, 1.3];
+  const barsWrap = document.createElement('div');
+  barsWrap.className = 'dsp-bars-row';
+  durations.forEach((dur, idx) => {
+    const bar = document.createElement('span');
+    bar.className = 'dsp-bar';
+    bar.style.setProperty('--eq-dur', `${dur}s`);
+    bar.style.setProperty('--eq-delay', `${(idx * -0.13).toFixed(2)}s`);
+    barsWrap.appendChild(bar);
+  });
+
+  dsp.innerHTML = `
+    <div class="dsp-module-header">
+      <span>WebAudio Engine</span>
+      <span class="dsp-live-badge"><span class="status-dot"></span> Active</span>
+    </div>
+  `;
+  dsp.appendChild(barsWrap);
+
+  const specs = document.createElement('div');
+  specs.className = 'dsp-specs-row';
+  specs.innerHTML = `
+    <span>32-Bit Float</span>
+    <span>•</span>
+    <span>CBR 320k</span>
+    <span>•</span>
+    <span>0 KB Cloud</span>
+  `;
+  dsp.appendChild(specs);
+
+  hero.appendChild(dsp);
+}
+
+let shortcutBound = false;
+function bindGlobalSearchShortcut() {
+  if (shortcutBound) return;
+  shortcutBound = true;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && state.view === 'home') {
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const inp = $('tool-search-input');
+      if (inp) {
+        e.preventDefault();
+        inp.focus();
+      }
+    }
+  });
+}
+
+function renderEnterpriseFooter(brand, legalPages) {
+  const footerEl = document.querySelector('.site-footer');
+  if (footerEl && !footerEl.querySelector('.footer-directory')) {
+    const dir = document.createElement('div');
+    dir.className = 'footer-directory';
+
+    const cats = getDynamicCategories();
+    const catCols = cats
+      .map((cat) => {
+        const links = state.tools
+          .filter((t) => t.category === cat)
+          .map((t) => `<li><a href="${escapeHTML(t.slug)}" data-footer-tool="${t.id}">${escapeHTML(t.shortName)}</a></li>`)
+          .join('');
+        return `
+          <div>
+            <div class="footer-col-title">${escapeHTML(cat)}</div>
+            <ul class="footer-col-list">${links}</ul>
+          </div>
+        `;
+      })
+      .join('');
+
+    const legalCol = `
+      <div>
+        <div class="footer-col-title">Platform &amp; Legal</div>
+        <ul class="footer-col-list">
+          ${legalPages.map((p) => `<li><button type="button" data-footer-legal="${p.id}">${escapeHTML(p.title)}</button></li>`).join('')}
+        </ul>
+      </div>
+    `;
+
+    dir.innerHTML = catCols + legalCol;
+    footerEl.insertBefore(dir, footerEl.firstChild);
+
+    dir.querySelectorAll('[data-footer-tool]').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        openTool(a.getAttribute('data-footer-tool'));
+      });
+    });
+    dir.querySelectorAll('[data-footer-legal]').forEach((b) => {
+      b.addEventListener('click', () => openLegal(b.getAttribute('data-footer-legal')));
+    });
+  }
+
   const currentYear = new Date().getFullYear();
   $('footer-copy').textContent = `© ${currentYear} ${brand.name || 'Audio Slice Lab'} — ${brand.footerNote || ''}`;
   $('footer-links').innerHTML = legalPages
-    .map((p) => `<button type="button" data-legal-id="${p.id}">${p.title}</button>`)
+    .map((p) => `<button type="button" data-legal-id="${p.id}">${escapeHTML(p.title)}</button>`)
     .join('');
   $('footer-links').querySelectorAll('[data-legal-id]').forEach((b) =>
     b.addEventListener('click', () => openLegal(b.getAttribute('data-legal-id')))
@@ -118,15 +269,15 @@ export function renderBitrateCards() {
     .map((b) => {
       const isSel = Number(state.bitrate) === Number(b.kbps);
       const rightTag = b.recommended
-        ? `<span class="tool-card-badge popular">Recommended</span>`
-        : `<span class="text-xs text-muted tabular">${b.sizeHint || ''}</span>`;
+        ? `<span class="tool-card-badge popular">Default</span>`
+        : `<span class="text-xs text-muted tabular">${escapeHTML(b.sizeHint || '')}</span>`;
       return `
         <button type="button" class="choice-card ${isSel ? 'selected' : ''}" data-kbps="${b.kbps}">
           <div class="row-between">
-            <strong class="text-sm">${b.label}</strong>
+            <strong class="text-sm tabular">${escapeHTML(b.label)}</strong>
             ${rightTag}
           </div>
-          <div class="text-xs text-muted">${b.description || ''}</div>
+          <div class="text-xs text-muted">${escapeHTML(b.description || '')}</div>
         </button>
       `;
     })
@@ -176,7 +327,7 @@ export function renderAdSlots() {
       leader.classList.add('hidden');
     }
   } else {
-    inProg.innerHTML = `<div class="ad-label">Local Processing Status</div><div class="text-xs text-secondary">${ads.placeholderInProgress || ''}</div>`;
-    leader.innerHTML = `<div class="ad-label">Sponsored Slot</div><div class="text-xs text-muted">${ads.placeholderLeaderboard || ''}</div>`;
+    inProg.classList.add('hidden');
+    leader.classList.add('hidden');
   }
 }
