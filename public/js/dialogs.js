@@ -5,8 +5,11 @@ import { activateProUI, deactivateProUI } from './backend.js';
 export function openProModal(customHint) {
   $('pro-modal').classList.remove('hidden');
   const msg = $('pro-feedback-msg');
-  msg.className = customHint ? 'text-xs text-accent' : 'text-xs';
-  msg.textContent = customHint || '';
+  const pending = $('pro-payment-retry-btn');
+  const pendingHint = pending && !pending.classList.contains('hidden')
+    ? 'Payment verification is pending. Retry verification instead of paying again.' : '';
+  msg.className = customHint || pendingHint ? 'text-xs text-accent' : 'text-xs';
+  msg.textContent = customHint || pendingHint;
 }
 
 export async function handleProActivation() {

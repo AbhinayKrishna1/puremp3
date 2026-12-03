@@ -6,13 +6,15 @@ counters, contact-message storage, and server-validated Pro licenses.
 
 ## Run locally
 
-Requires Python 3.11+. No Python packages or native FFmpeg installation are
-needed. Prepare the browser FFmpeg assets once with Node 22+:
+Requires Python 3.11+ and Node 22+. No native FFmpeg installation is needed.
+Install the Python dependencies and prepare the browser FFmpeg assets:
 
 ```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 npm ci
 npm run prepare:ffmpeg
-python3 server.py
+.venv/bin/python server.py
 # Open http://127.0.0.1:8080 (use this exact origin)
 ```
 
@@ -43,7 +45,28 @@ it never silently substitutes WAV output.
 Customize branding, tools, URLs, DSP presets, legal copy, and plan descriptions
 in [app-config.json](public/config/app-config.json). Restart the backend after
 editing configuration. Keep configuration trusted: some display fields contain
-HTML. Pricing and checkout links are presentation only, not payment fulfillment.
+HTML. Set each plan's `amountPaise` alongside its matching `priceDisplay`;
+the Python backend uses the configured amount, not a browser-supplied price.
+
+## Razorpay checkout
+
+Put `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in a private, gitignored `.env`
+file or inject them as environment variables. Environment variables take
+precedence. Restart the Python server after changing credentials. The key ID is
+public; the secret must remain server-side. Configure automatic capture in
+Razorpay: the server issues a Pro license only after validating the signature
+and confirming the payment is captured for the stored order and amount.
+
+Use Razorpay test-mode credentials and test payment details to test checkout:
+open the Pro dialog, select a plan, pay, and save the displayed Pro key. If
+verification fails after payment, retry it in the same browser tab instead of
+paying again. Keep the payment ID for support; closing the tab can lose pending
+verification details. There is no webhook or automatic recovery if checkout
+closes before the browser receives a successful payment response.
+
+This checkout implementation applies to the Python backend. The existing
+Cloudflare Worker checkout is not covered by these protections; do not use it
+for payments until it has persistent, replay-safe fulfillment.
 
 ## Pro licenses
 
@@ -56,7 +79,9 @@ python3 server.py revoke-license
 # The revoke command prompts privately for the key.
 ```
 
-Keys are printed once, stored only as SHA-256 hashes, and must be delivered
+Manually issued keys are printed once and stored only as SHA-256 hashes.
+Checkout keys are derived from the order and the server signing secret so retries
+return the same key; only their hashes are stored. Deliver and retain keys
 securely. Signed one-hour access tokens are checked against SQLite on verification
 and before batch processing; expiry and revocation fail closed. After a token
 expires, enter the license key again. Client-side feature controls are not DRM:
@@ -84,6 +109,7 @@ Requires Node 22+ for asset preparation and development tests.
 
 ```sh
 python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 npm ci
 npm run prepare:ffmpeg

@@ -2,8 +2,9 @@
 
 ## Requirements and topology
 
-Use Python 3.11+ or Docker with Compose v2 (`--wait` support). No Python packages
-or native FFmpeg installation are required. For native/static deployments,
+Use Python 3.11+ or Docker with Compose v2 (`--wait` support). Install
+`requirements.txt` for native Python deployments; no native FFmpeg installation
+is required. For native/static deployments,
 run `npm ci && npm run prepare:ffmpeg` once using Node 22+, then deploy the
 generated `public/vendor/ffmpeg/` and `public/vendor/ffmpeg-core/` directories
 alongside the other public assets. They are gitignored, not committed binaries.
@@ -110,6 +111,7 @@ disable limits or trust arbitrary forwarded addresses to work around this.
 | `APP_DATA_DIR` | Repository `data/` | Container uses `/data`; persist and protect it. |
 | `APP_DB_PATH` | Data directory's `app.sqlite3` | Include SQLite `-wal`/`-shm` sidecars in storage planning. |
 | `APP_HMAC_SECRET` | Persisted random `/data/.hmac_secret` | Optional secret-manager injection; at least 32 characters, randomly generated, never committed. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Unset | Configure both for Python checkout; inject privately or use the gitignored `.env`. Compose passes both into the container. |
 | `APP_MAX_JSON_BYTES` | `65536` | Allowed range 1-1048576; align the reverse-proxy body limit. |
 
 Use the same data/config environment for the running service and administration:
@@ -123,7 +125,13 @@ The issuance command prints the random key once. Deliver it securely and keep
 an appropriate secure record if you need to revoke it later; the database cannot
 recover plaintext keys. The revocation command prompts without echoing the key
 or placing it in shell history. There is no HTTP admin API or payment-provider
-webhook. Do not issue licenses based on an unverified browser checkout result.
+webhook. Python checkout verifies the signature and checks captured payment
+details against a stored order before issuing a license. The database and
+signing secret must be backed up together: rotating the signing secret prevents
+recovery of previously issued checkout keys from payment retries. If the
+browser never receives the payment response, reconcile it manually with
+Razorpay. The Cloudflare Worker checkout is not replay-safe and must not be used
+for payment fulfillment without a persistent, replay-safe implementation.
 
 Tokens expire after one hour (or earlier if the license expires); users enter
 their original key again to reactivate. Revocation is checked on verification

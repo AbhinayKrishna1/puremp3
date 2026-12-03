@@ -24,6 +24,10 @@ from threading import Event, Lock, Thread
 from urllib.parse import unquote, urlsplit
 from xml.sax.saxutils import escape
 
+import razorpay
+import requests
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = Path(os.environ.get("APP_PUBLIC_DIR", str(BASE_DIR / "public"))).resolve()
 CONFIG_PATH = Path(os.environ.get("APP_CONFIG_PATH", str(PUBLIC_DIR / "config/app-config.json"))).resolve()
@@ -114,6 +118,17 @@ def init_db(cfg: dict) -> None:
                 id INTEGER PRIMARY KEY CHECK(id = 1),
                 last_cleanup_day TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS payment_orders (
+                order_id TEXT PRIMARY KEY,
+                plan TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                days INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                payment_id TEXT UNIQUE,
+                key_hash TEXT,
+                license_expires_at INTEGER
+            );
         """)
         conn.execute(
             "INSERT OR IGNORE INTO daily_cleanup (id, last_cleanup_day) VALUES (1, ?)",
@@ -166,6 +181,38 @@ def issue_license(plan: str, days: int) -> str:
             (license_hash(key), plan.strip(), now + days * 86400, now),
         )
     return key
+
+
+class RazorpayAuthenticationError(Exception):
+    pass
+
+
+class RazorpaySession(requests.Session):
+    def request(self, method, url, **kwargs):
+        response = super().request(method, url, **kwargs)
+        if response.status_code in (401, 403):
+            raise RazorpayAuthenticationError()
+        return response
+
+
+def razorpay_client():
+    key_id = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+    secret = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+    if not key_id or not secret:
+        raise APIError(503, "Razorpay credentials are not configured")
+    return key_id, secret, razorpay.Client(auth=(key_id, secret), session=RazorpaySession())
+
+
+def razorpay_request(operation):
+    try:
+        return operation()
+    except RazorpayAuthenticationError as exc:
+        LOG.warning("Razorpay authentication failed")
+        raise APIError(401, "Razorpay authentication failed") from exc
+    except (razorpay.errors.BadRequestError, razorpay.errors.GatewayError,
+            razorpay.errors.ServerError, requests.exceptions.RequestException, ValueError) as exc:
+        LOG.warning("Razorpay request failed: %s", type(exc).__name__)
+        raise APIError(500, "Razorpay request failed; please retry") from exc
 
 
 def revoke_license(key: str) -> bool:
@@ -264,9 +311,13 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-            "media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; "
+            "default-src 'self'; "
+            "script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://checkout.razorpay.com https://pagead2.googlesyndication.com; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: https:; "
+            "media-src 'self' blob:; "
+            "connect-src 'self' https://cdn.jsdelivr.net https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
+            "frame-src https://api.razorpay.com https://checkout.razorpay.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; "
             "worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
@@ -462,6 +513,101 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             token = self._field(body, "token", 256)
             verified = verify_token(token, self.server.secret)
             self._send_json(200, {"valid": bool(verified), **(verified or {})})
+        elif path == "/api/razorpay/create-order":
+            plan_id = self._field(body, "plan_id", 80)
+            pro = cfg.get("monetization", {}).get("pro", {})
+            plan = next((p for p in pro.get("plans", []) if p.get("id") == plan_id), None)
+            if not plan:
+                raise APIError(400, "Unknown payment plan")
+            amount, days = plan.get("amountPaise"), pro.get("passDays")
+            if type(amount) is not int or amount < 100 or type(days) is not int or not 1 <= days <= 3650:
+                LOG.error("Invalid Razorpay plan configuration")
+                raise APIError(500, "Payment plan is not configured correctly")
+            label = f"{days}-Day Pro Pass ({plan_id})"
+            rzp_id, _, client = razorpay_client()
+            order = razorpay_request(lambda: client.order.create({
+                "amount": amount, "currency": "INR", "receipt": "asl_" + secrets.token_hex(12),
+            }, timeout=5))
+            if (not isinstance(order, dict) or not re.fullmatch(r"order_[A-Za-z0-9]+", str(order.get("id", "")))
+                    or order.get("amount") != amount or order.get("currency") != "INR"):
+                LOG.error("Razorpay returned an invalid order response")
+                raise APIError(500, "Razorpay returned an invalid order")
+            with database() as conn:
+                conn.execute(
+                    "INSERT INTO payment_orders (order_id, plan, amount, currency, days, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (order["id"], label, amount, "INR", days, now),
+                )
+            self._send_json(200, {
+                "ok": True,
+                "key_id": rzp_id,
+                "order_id": order["id"],
+                "amount": order["amount"],
+                "currency": order["currency"],
+                "plan_label": label,
+            })
+        elif path == "/api/razorpay/verify-payment":
+            order_id = self._field(body, "razorpay_order_id", 120)
+            payment_id = self._field(body, "razorpay_payment_id", 120)
+            sig = self._field(body, "razorpay_signature", 160).lower()
+            if (not re.fullmatch(r"order_[A-Za-z0-9]+", order_id)
+                    or not re.fullmatch(r"pay_[A-Za-z0-9]+", payment_id)
+                    or not re.fullmatch(r"[a-f0-9]{64}", sig)):
+                raise APIError(400, "Invalid payment verification parameters")
+            _, rzp_secret, client = razorpay_client()
+            with database() as conn:
+                order = conn.execute(
+                    "SELECT plan, amount, currency, days FROM payment_orders WHERE order_id = ?", (order_id,)
+                ).fetchone()
+            if not order:
+                raise APIError(400, "Unknown payment order")
+            expected = hmac.new(rzp_secret.encode(), f"{order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(sig, expected):
+                raise APIError(400, "Payment signature verification failed")
+            payment = razorpay_request(lambda: client.payment.fetch(payment_id, timeout=5))
+            if (not isinstance(payment, dict) or payment.get("id") != payment_id
+                    or payment.get("order_id") != order_id or payment.get("amount") != order[1]
+                    or payment.get("currency") != order[2]):
+                raise APIError(400, "Payment does not match the order")
+            if payment.get("status") != "captured":
+                raise APIError(400, "Payment has not been captured; retry verification shortly")
+            new_key = "PM3-" + hmac.new(
+                self.server.secret.encode(), f"razorpay-license:{order_id}|{payment_id}".encode(),
+                hashlib.sha256,
+            ).hexdigest().upper()
+            key_hash = license_hash(new_key)
+            with database() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                existing = conn.execute(
+                    "SELECT payment_id, key_hash, license_expires_at FROM payment_orders WHERE order_id = ?",
+                    (order_id,),
+                ).fetchone()
+                if existing[0] is None:
+                    license_expires_at = now + order[3] * 86400
+                    conn.execute(
+                        "INSERT INTO licenses (key_hash, plan, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                        (key_hash, order[0], license_expires_at, now),
+                    )
+                    conn.execute(
+                        "UPDATE payment_orders SET payment_id = ?, key_hash = ?, license_expires_at = ? WHERE order_id = ?",
+                        (payment_id, key_hash, license_expires_at, order_id),
+                    )
+                else:
+                    if existing[0] != payment_id or existing[1] != key_hash:
+                        raise APIError(400, "This order has already been fulfilled")
+                    license_expires_at = existing[2]
+                    license_row = conn.execute(
+                        "SELECT revoked FROM licenses WHERE key_hash = ?", (key_hash,)
+                    ).fetchone()
+                    if not license_row or license_row[0] or license_expires_at <= now:
+                        raise APIError(400, "The license for this payment is no longer active")
+            expires_at = min(license_expires_at, now + TOKEN_TTL)
+            self._send_json(200, {
+                "ok": True,
+                "plan": order[0],
+                "license_key": new_key,
+                "token": sign_token(key_hash, expires_at, self.server.secret),
+                "expires_at": expires_at,
+            })
         elif path == "/api/contact":
             name = self._field(body, "name", 120)
             email = self._field(body, "email", 160)
@@ -479,6 +625,7 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    load_dotenv(BASE_DIR / ".env", override=False)
     parser = argparse.ArgumentParser(description="Audio Slice Lab backend and local license administration")
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
