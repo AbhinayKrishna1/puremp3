@@ -1,0 +1,314 @@
+{
+  "brand": {
+    "name": "PureMP3 Studio",
+    "mark": "♪",
+    "logo": "/images/logo.svg",
+    "tagline": "100% On-Device Audio Suite • Zero Server Uploads",
+    "heroEyebrow": "🔒 Your files stay on your device",
+    "heroHeading": "Edit and convert audio, all in one place",
+    "heroLead": "Convert videos & WhatsApp voice notes to MP3, cut & merge multiple timestamp parts in one go, create dance medleys, boost quiet recordings, and strip dead silence.",
+    "footerNote": "Private In-Browser Audio Engineering Suite"
+  },
+  "monetization": {
+    "pro": {
+      "badgeLabel": "⚡ Batch Pro",
+      "activeLabel": "✓ Pro Active (Batch + No Ads)",
+      "passDays": 30,
+      "plans": [
+        {
+          "id": "india",
+          "region": "India (UPI / GPay / PhonePe)",
+          "priceDisplay": "₹99",
+          "subtext": "Pass • No Auto-Renew",
+          "checkoutUrl": "",
+          "featured": true
+        },
+        {
+          "id": "global",
+          "region": "Global (Card / Apple Pay)",
+          "priceDisplay": "₹425",
+          "subtext": "Pass • Instant Key",
+          "checkoutUrl": "",
+          "featured": false
+        }
+      ],
+      "perks": [
+        "Batch Mode: Drop multiple voice notes or videos at once & download as 1 ZIP",
+        "Unlimited Medley Songs: Combine full multi-song dance & Sangeet sequences",
+        "Ad-Free Workspace: Removes all display banner slots automatically"
+      ],
+      "demoKey": "PUREMP3-PRO-DEMO"
+    },
+    "adsense": {
+      "enabled": false,
+      "clientId": "",
+      "inProgressSlotId": "",
+      "leaderboardSlotId": "",
+      "placeholderInProgress": "Your audio is being encoded locally inside your browser — zero bytes uploaded to any cloud server.",
+      "placeholderLeaderboard": "Responsive Display Ad Slot — Automatically hidden when Pro Pass is active."
+    },
+    "affiliate": {
+      "enabled": true,
+      "eyebrow": "Recommended Creator Tool",
+      "heading": "Need AI Vocal Isolation, Karaoke Split, or Auto-Transcripts?",
+      "description": "Separate vocals & music stems or transcribe lectures in one click.",
+      "ctaLabel": "Explore Studio Tools →",
+      "ctaUrl": "#pro"
+    }
+  },
+  "audioDefaults": {
+    "acceptedExtensions": [
+      "audio/*",
+      "video/*",
+      ".opus",
+      ".ogg",
+      ".waptt",
+      ".m4a",
+      ".mp3",
+      ".mp4",
+      ".mov",
+      ".wav",
+      ".webm",
+      ".flac",
+      ".aac"
+    ],
+    "defaultBitrate": 192,
+    "bitrates": [
+      {
+        "kbps": 128,
+        "label": "128 kbps",
+        "sizeHint": "~1 MB / min",
+        "description": "Compact — Voice notes & lectures",
+        "recommended": false
+      },
+      {
+        "kbps": 192,
+        "label": "192 kbps",
+        "sizeHint": "~1.4 MB / min",
+        "description": "Crisp stereo — Songs, Reels & videos",
+        "recommended": true
+      },
+      {
+        "kbps": 320,
+        "label": "320 kbps",
+        "sizeHint": "~2.4 MB / min",
+        "description": "Studio Master — Stage & DJ systems",
+        "recommended": false
+      }
+    ],
+    "initialClipRatios": [
+      { "startRatio": 0.15, "endRatio": 0.35 },
+      { "startRatio": 0.55, "endRatio": 0.78 }
+    ],
+    "clipTransitionFadeSec": 0.35,
+    "medleyCrossfadeOptions": [
+      { "seconds": 0, "label": "0s (Instant Cut)", "default": false },
+      { "seconds": 0.5, "label": "0.5s (Quick Blend)", "default": false },
+      { "seconds": 1.2, "label": "1.2s (Smooth Dance Transition)", "default": true },
+      { "seconds": 2.5, "label": "2.5s (Long DJ Crossfade)", "default": false }
+    ],
+    "compressTargetsMB": [
+      { "mb": 5, "label": "Under 5 MB", "sub": "WhatsApp & Portals", "default": true },
+      { "mb": 10, "label": "Under 10 MB", "sub": "Email Attachments", "default": false },
+      { "mb": 25, "label": "Under 25 MB", "sub": "Discord Free Limit", "default": false }
+    ],
+    "volumeBoostPresets": [
+      { "multiplier": 1.5, "label": "150% Gentle", "sub": "Slightly soft tracks", "default": false },
+      { "multiplier": 2.5, "label": "250% Clear Boost", "sub": "Quiet lectures & memos", "default": true },
+      { "multiplier": 3.5, "label": "350% Max Boost", "sub": "Distant mic whispers", "default": false }
+    ],
+    "silencePresets": [
+      { "minSec": 0.7, "label": "Fast Paced (0.7s+)", "sub": "Strips short & long pauses", "default": false },
+      { "minSec": 1.2, "label": "Natural Lecture (1.2s+)", "sub": "Recommended for classes", "default": true },
+      { "minSec": 2.2, "label": "Gentle (2.2s+)", "sub": "Only removes dead silence", "default": false }
+    ],
+    "speedPresets": [
+      { "rate": 0.75, "reverb": 0, "label": "0.75x Dance Practice", "sub": "Slow steps, dry clarity", "default": false },
+      { "rate": 0.85, "reverb": 0.4, "label": "0.85x Slowed + Reverb", "sub": "Dreamy aesthetic edit", "default": true },
+      { "rate": 1.25, "reverb": 0, "label": "1.25x Fast Lecture", "sub": "Quick study playback", "default": false },
+      { "rate": 1.5, "reverb": 0, "label": "1.5x Rapid Review", "sub": "High-speed voice review", "default": false }
+    ],
+    "loopPresets": [2, 3, 5, 10, 15]
+  },
+  "legalPages": [
+    {
+      "id": "privacy",
+      "slug": "/privacy",
+      "title": "Privacy Policy",
+      "paragraphs": [
+        "100% Client-Side Audio Processing: Audio and video files you select are decoded and converted directly inside your browser RAM using Web Audio APIs. Your recordings are never uploaded to or stored on external servers.",
+        "Preferences & Anonymous Telemetry: Basic UI settings (theme and Pro pass token) are saved in browser local storage, and anonymous tool usage counters help improve reliability without collecting personal media.",
+        "Advertising Partners: When display ads are enabled, partners such as Google AdSense may use cookies to show relevant ads. You can manage ad personalization anytime via Google Ad Settings."
+      ]
+    },
+    {
+      "id": "terms",
+      "slug": "/terms",
+      "title": "Terms of Service",
+      "paragraphs": [
+        "By using this web application, you confirm that you own or have permission to edit and convert the audio or video files selected from your device.",
+        "All tools run locally on your hardware and are provided as-is without warranty. Processing speed scales automatically with your device's processor and memory."
+      ]
+    },
+    {
+      "id": "about",
+      "slug": "/about",
+      "title": "About Us",
+      "paragraphs": [
+        "Built for students, creators, choreographers, and everyday listeners, this suite solves common audio frustrations—from converting WhatsApp .opus voice notes and cutting multiple timestamps in one pass to creating balanced dance medleys—privately on any device."
+      ]
+    },
+    {
+      "id": "contact",
+      "slug": "/contact",
+      "title": "Contact Us",
+      "isContactForm": true,
+      "paragraphs": []
+    }
+  ],
+  "tools": [
+    {
+      "id": "cutter",
+      "slug": "/multi-part-mp3-cutter",
+      "category": "Cut & Mix",
+      "icon": "✂️",
+      "shortName": "Cut & Join Audio",
+      "badge": "Most Popular",
+      "popular": true,
+      "title": "Cut and Join Audio",
+      "subtitle": "Pick multiple exact timestamp ranges from one track—merge them seamlessly into 1 MP3 or export separate clips.",
+      "formats": "Supports MP3, MP4, MOV, WhatsApp .opus, iPhone .m4a, WAV",
+      "defaultClipsMode": "clips"
+    },
+    {
+      "id": "medley",
+      "slug": "/dance-song-mashup-maker",
+      "category": "Cut & Mix",
+      "icon": "💃",
+      "shortName": "Mix Songs",
+      "badge": "Sangeet & Fest Hit",
+      "popular": true,
+      "title": "Mix Songs for a Dance or Performance",
+      "subtitle": "Choose parts of different songs and join them into one track with smooth transitions.",
+      "formats": "Add 2+ MP3, MP4, M4A, or WAV tracks",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "opus",
+      "slug": "/whatsapp-opus-to-mp3",
+      "category": "Convert",
+      "icon": "💬",
+      "shortName": "WhatsApp to MP3",
+      "badge": "High Demand",
+      "popular": true,
+      "title": "Convert WhatsApp Voice Notes to MP3",
+      "subtitle": "Convert private WhatsApp .opus and .ogg voice messages into universal MP3 files without uploading personal audio.",
+      "formats": "Supports .opus, .ogg, .waptt, and all voice notes",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "mp4",
+      "slug": "/mp4-video-to-mp3",
+      "category": "Convert",
+      "icon": "🎬",
+      "shortName": "Video to MP3",
+      "badge": "Zero Upload Delay",
+      "popular": false,
+      "title": "Convert Video to MP3",
+      "subtitle": "Extract crisp MP3 audio from recorded lectures, reels, and videos instantly on your device.",
+      "formats": "Supports .mp4, .mov, .webm, .m4v",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "m4a",
+      "slug": "/iphone-m4a-to-mp3",
+      "category": "Convert",
+      "icon": "🎙️",
+      "shortName": "Voice Memos to MP3",
+      "badge": "Voice Memos",
+      "popular": false,
+      "title": "Convert iPhone Voice Memos to MP3",
+      "subtitle": "Turn Apple Voice Memos (.m4a) and uncompressed studio .wav files into compatible MP3 tracks.",
+      "formats": "Supports .m4a, .wav, .aac, .flac",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "compress",
+      "slug": "/compress-mp3-size",
+      "category": "Convert",
+      "icon": "📉",
+      "shortName": "Reduce File Size",
+      "badge": "Smart Target Size",
+      "popular": false,
+      "title": "Make Audio Files Smaller",
+      "subtitle": "Automatically compute optimal bitrate to fit audio files under target size limits for WhatsApp, Discord, and portals.",
+      "formats": "Supports .mp3, .wav, .m4a, .mp4, .opus",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "booster",
+      "slug": "/mp3-volume-booster",
+      "category": "Fix & Enhance",
+      "icon": "🔊",
+      "shortName": "Make Audio Louder",
+      "badge": "Anti-Crackle",
+      "popular": true,
+      "title": "Make Quiet Audio Louder",
+      "subtitle": "Amplify quiet class lectures, distant voice memos, and soft songs with soft-clip protection so peaks never distort.",
+      "formats": "Supports .mp3, .m4a, .opus, .mp4, .wav",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "silence",
+      "slug": "/remove-silence-from-audio",
+      "category": "Fix & Enhance",
+      "icon": "⏭️",
+      "shortName": "Remove Silence",
+      "badge": "Student Saver",
+      "popular": true,
+      "title": "Remove Silent Pauses from Audio",
+      "subtitle": "Detect and strip out long awkward silent pauses automatically without making the speaker sound sped up.",
+      "formats": "Supports .mp3, .m4a, .opus, .mp4, .wav",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "mono",
+      "slug": "/fix-one-ear-audio-mono",
+      "category": "Fix & Enhance",
+      "icon": "🎧",
+      "shortName": "Fix One-Ear Audio",
+      "badge": "Both Ears Fix",
+      "popular": false,
+      "title": "Fix Audio That Plays in Only One Ear",
+      "subtitle": "Repair single-ear microphone recordings so clear, equal-volume audio plays comfortably in both headphones.",
+      "formats": "Supports .mp3, .mp4, .mov, .m4a, .wav",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "speed",
+      "slug": "/slowed-and-reverb-maker",
+      "category": "Fix & Enhance",
+      "icon": "🌊",
+      "shortName": "Change Speed & Reverb",
+      "badge": "Dance & Reels",
+      "popular": false,
+      "title": "Change Audio Speed and Add Reverb",
+      "subtitle": "Create slowed dance practice MP3s, aesthetic Slowed + Reverb edits, or fast-review lecture recordings.",
+      "formats": "Supports .mp3, .m4a, .wav, .mp4",
+      "defaultClipsMode": "full"
+    },
+    {
+      "id": "looper",
+      "slug": "/audio-looper",
+      "category": "Cut & Mix",
+      "icon": "🔁",
+      "shortName": "Repeat Audio",
+      "badge": "Seamless Repeat",
+      "popular": false,
+      "title": "Repeat Audio, Beats or Mantras",
+      "subtitle": "Repeat a short Reel beat, alarm tone, or devotional chant seamlessly into one continuous MP3.",
+      "formats": "Supports .mp3, .m4a, .wav, .opus, .mp4",
+      "defaultClipsMode": "full"
+    }
+  ]
+}

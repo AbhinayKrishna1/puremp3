@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#9b80ff"/>
+      <stop offset=".55" stop-color="#6548d7"/>
+      <stop offset="1" stop-color="#40339c"/>
+    </linearGradient>
+    <linearGradient id="sound" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#bffaf0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="19" fill="url(#background)"/>
+  <circle cx="54" cy="10" r="20" fill="#fff" opacity=".08"/>
+  <circle cx="9" cy="61" r="22" fill="#4de1c6" opacity=".12"/>
+  <g fill="none" stroke="url(#sound)" stroke-linecap="round" stroke-width="4">
+    <path d="M17 28v8M24 21v22M31 25v14"/>
+  </g>
+  <path d="M39 22.8a2 2 0 0 1 3-.1l9.1 7.7a2 2 0 0 1 0 3.1L42 41.3a2 2 0 0 1-3.3-1.5V24.2c0-.5.1-1 .3-1.4Z" fill="url(#sound)"/>
+</svg>
