@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import server
 
@@ -72,9 +72,22 @@ class ServerTests(unittest.TestCase):
                 self.assertTrue(body)
                 self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
                 self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+                self.assertIn("worker-src 'self'", headers["Content-Security-Policy"])
+                self.assertIn("'wasm-unsafe-eval'", headers["Content-Security-Policy"])
+                self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"])
                 self.assertEqual(headers["X-Frame-Options"], "DENY")
                 self.assertNotIn("Python", headers["Server"])
         self.assertIn("javascript", self.request("/js/app.js")[1]["Content-Type"])
+
+    def test_wasm_assets_have_the_correct_content_type(self):
+        public = (Path(self.temp.name) / "public").resolve()
+        public.mkdir()
+        (public / "test.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
+        with patch.object(server, "PUBLIC_DIR", public):
+            status, headers, body = self.request("/test.wasm")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "application/wasm")
+        self.assertEqual(body[:4], b"\x00asm")
 
     def test_head_matches_get_without_body(self):
         _, headers, body = self.request("/js/app.js")
@@ -99,14 +112,16 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(self.request(path)[0], 404)
 
     def test_symlink_cannot_escape_public_directory(self):
-        public = Path(self.temp.name) / "public"
+        public = (Path(self.temp.name) / "public").resolve()
         sibling = Path(self.temp.name) / "public-secret"
         public.mkdir()
         sibling.mkdir()
         (sibling / "private.txt").write_text("private")
+        (public / "allowed.txt").write_text("public")
         (public / "escape.txt").symlink_to(sibling / "private.txt")
         (public / "index.html").symlink_to(sibling / "private.txt")
         with patch.object(server, "PUBLIC_DIR", public):
+            self.assertEqual(self.request("/allowed.txt")[0], 200)
             self.assertEqual(self.request("/escape.txt")[0], 404)
             self.assertEqual(self.request("/")[0], 404)
 
@@ -262,6 +277,80 @@ class ServerTests(unittest.TestCase):
         with self.assertRaises(sqlite3.ProgrammingError):
             conn.execute("SELECT 1")
         self.assertEqual(stat.S_IMODE(server.DB_PATH.stat().st_mode), 0o600)
+
+    def seed_daily_cleanup_records(self):
+        with server.database() as conn:
+            conn.execute(
+                "INSERT INTO contact_messages VALUES ('daily-test', 'Pat', 'pat@example.com', 'Feedback', 0)"
+            )
+            conn.execute("INSERT INTO tool_stats VALUES ('cutter', 3, 0)")
+
+    def test_daily_cleanup_waits_for_utc_midnight_and_preserves_every_license(self):
+        key, token = self.activate()
+        revoked = server.issue_license("Revoked Pro", 1)
+        server.revoke_license(revoked)
+        with server.database() as conn:
+            conn.execute("UPDATE licenses SET expires_at = 0 WHERE key_hash = ?", (server.license_hash(revoked),))
+            licenses = conn.execute("SELECT * FROM licenses ORDER BY key_hash").fetchall()
+        self.seed_daily_cleanup_records()
+        midnight = (int(time.time()) // 86400 + 1) * 86400
+        self.assertIsNone(server.cleanup_daily_records(midnight - 1))
+        with server.database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0], 1)
+        self.assertEqual(server.cleanup_daily_records(midnight), {"contact_messages": 1, "tool_stats": 1})
+        with server.database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM tool_stats").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT * FROM licenses ORDER BY key_hash").fetchall(), licenses)
+        self.assertTrue(server.verify_token(token["token"], self.httpd.secret))
+        self.assertEqual(self.post("/api/pro/activate", {"license_key": key})[0], 200)
+        self.seed_daily_cleanup_records()
+        for now in [midnight, midnight + 3600, midnight - 1]:
+            self.assertIsNone(server.cleanup_daily_records(now))
+        with server.database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0], 1)
+        self.assertEqual(server.cleanup_daily_records(midnight + 86400), {"contact_messages": 1, "tool_stats": 1})
+
+    def test_daily_cleanup_catches_up_after_downtime_without_resetting_marker(self):
+        self.seed_daily_cleanup_records()
+        with server.database() as conn:
+            conn.execute("UPDATE daily_cleanup SET last_cleanup_day = '2000-01-01' WHERE id = 1")
+        server.init_db(self.cfg)
+        self.assertEqual(server.cleanup_daily_records(), {"contact_messages": 1, "tool_stats": 1})
+        self.seed_daily_cleanup_records()
+        server.init_db(self.cfg)
+        self.assertIsNone(server.cleanup_daily_records())
+        with server.database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0], 1)
+
+    def test_daily_cleanup_failure_rolls_back_deletions_and_marker(self):
+        self.seed_daily_cleanup_records()
+        with server.database() as conn:
+            conn.execute("UPDATE daily_cleanup SET last_cleanup_day = '2000-01-01' WHERE id = 1")
+            conn.execute("""
+                CREATE TRIGGER fail_cleanup BEFORE DELETE ON tool_stats
+                BEGIN SELECT RAISE(ABORT, 'test cleanup failure'); END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "test cleanup failure"):
+            server.cleanup_daily_records()
+        with server.database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM contact_messages").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM tool_stats").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT last_cleanup_day FROM daily_cleanup").fetchone()[0], "2000-01-01")
+
+    def test_cleanup_worker_logs_failure_retries_and_wakes_at_midnight(self):
+        stop = Mock(spec=threading.Event)
+        stop.is_set.side_effect = [False, False]
+        stop.wait.side_effect = [False, True]
+        before_midnight = (int(time.time()) // 86400 + 1) * 86400 - 5
+        with patch.object(server, "cleanup_daily_records",
+                          side_effect=[sqlite3.OperationalError("locked"), None]) as cleanup:
+            with patch.object(server.time, "time", return_value=before_midnight):
+                with self.assertLogs("puremp3", level="ERROR") as logs:
+                    server.run_daily_cleanup(stop)
+        self.assertEqual(cleanup.call_count, 2)
+        self.assertEqual([call.args[0] for call in stop.wait.call_args_list], [5, 5])
+        self.assertIn("retrying", logs.output[0])
 
     def test_secret_persists_privately_and_weak_secret_fails(self):
         with patch.dict(os.environ):

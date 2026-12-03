@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock, Thread
 from urllib.parse import unquote, urlsplit
 from xml.sax.saxutils import escape
 
@@ -110,7 +110,45 @@ def init_db(cfg: dict) -> None:
                 message TEXT NOT NULL,
                 created_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS daily_cleanup (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                last_cleanup_day TEXT NOT NULL
+            );
         """)
+        conn.execute(
+            "INSERT OR IGNORE INTO daily_cleanup (id, last_cleanup_day) VALUES (1, ?)",
+            (datetime.now(timezone.utc).date().isoformat(),),
+        )
+
+
+def cleanup_daily_records(now: float | None = None) -> dict[str, int] | None:
+    today = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).date().isoformat()
+    with database() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT last_cleanup_day FROM daily_cleanup WHERE id = 1").fetchone()
+        if row is None:
+            raise RuntimeError("Daily cleanup state is missing; initialize the database first")
+        if row[0] >= today:
+            return None
+        removed = {
+            "contact_messages": conn.execute("DELETE FROM contact_messages").rowcount,
+            "tool_stats": conn.execute("DELETE FROM tool_stats").rowcount,
+        }
+        conn.execute("UPDATE daily_cleanup SET last_cleanup_day = ? WHERE id = 1", (today,))
+    LOG.info("Daily UTC cleanup completed: removed %d contact messages and %d usage counters; licenses preserved",
+             removed["contact_messages"], removed["tool_stats"])
+    return removed
+
+
+def run_daily_cleanup(stop: Event) -> None:
+    while not stop.is_set():
+        try:
+            cleanup_daily_records()
+        except sqlite3.Error:
+            LOG.exception("Daily database cleanup failed; retrying within 60 seconds")
+        seconds_to_midnight = 86400 - time.time() % 86400
+        if stop.wait(min(60, seconds_to_midnight)):
+            return
 
 
 def license_hash(key: str) -> str:
@@ -226,9 +264,9 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-            "media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
+            "media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         if self.server.base_url.startswith("https://"):
@@ -386,6 +424,8 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             mime = mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
             if candidate.suffix == ".js":
                 mime = "application/javascript"
+            elif candidate.suffix == ".wasm":
+                mime = "application/wasm"
             self._send(200, candidate.read_bytes(), mime)
 
     def _post(self, path: str, cfg: dict, body: dict) -> None:
@@ -462,12 +502,18 @@ def main() -> None:
         return
     server = AudioHTTPServer((args.host, args.port), DynamicAudioSuiteHandler,
                              os.environ.get("APP_BASE_URL"))
+    cleanup_stop = Event()
+    cleanup_thread = Thread(target=run_daily_cleanup, args=(cleanup_stop,),
+                            name="daily-database-cleanup", daemon=True)
+    cleanup_thread.start()
     LOG.info("PureMP3 listening at %s", server.base_url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         LOG.info("Shutting down")
     finally:
+        cleanup_stop.set()
+        cleanup_thread.join()
         server.server_close()
 
 

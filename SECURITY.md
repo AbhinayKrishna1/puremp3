@@ -9,8 +9,11 @@ files, contact messages, or signing secrets in issues.
 ## Trust boundaries
 
 - Media decoding, DSP, MP3 encoding, and ZIP creation run locally in the browser.
-  The backend has no audio-upload endpoint. Supported media formats depend on
-  the browser's decoders. Do not process untrusted media in an outdated browser.
+  The backend has no audio-upload endpoint. Native decoding falls back to a
+  self-hosted, pinned FFmpeg/WASM worker for containers such as MOV. Supported
+  formats depend on either the browser or the bundled FFmpeg codecs. No network
+  input protocols are enabled in the fallback command. Do not process untrusted
+  media in an outdated browser.
 - The public configuration is trusted operator-controlled content. Some fields
   render as HTML or URLs; never populate them from customers or an untrusted CMS.
   Never put credentials or license keys in public configuration.
@@ -58,7 +61,10 @@ files, contact messages, or signing secrets in issues.
   abuse protection.
 - Encoder script version and subresource integrity are pinned. The default CSP
   permits only same-origin scripts and jsDelivr, same-origin API connections,
-  and blob media. Inline styles remain allowed for dynamic waveform/progress UI.
+  same-origin workers, and blob media. `wasm-unsafe-eval` permits WebAssembly
+  compilation without enabling general JavaScript `unsafe-eval`. The
+  single-threaded build does not need SharedArrayBuffer or COOP/COEP headers.
+  Inline styles remain allowed for dynamic waveform/progress UI.
   AdSense is disabled by default and blocked by this CSP: enabling third-party
   ads requires a deliberate CSP/privacy review as well as configuration changes.
 
@@ -77,10 +83,25 @@ Clear browser storage on shared devices. HTTPS is required in production.
 The jsDelivr request exposes ordinary network metadata to that third party,
 but does not send audio. Keep legal/privacy copy accurate for your deployment.
 
-Protect and encrypt backups; they contain contact names, email addresses,
-messages, license hashes, and the signing secret. Define a contact-message
-retention/deletion policy before collecting real messages. Do not expose the
-data directory through a static server or include it in images/commits.
+FFmpeg assets are copied from pinned npm packages at build/preparation time and
+served by the app. A fallback loads about 31 MB of WASM and may use much more
+memory for the input and decoded PCM. Fallback jobs run serially; loading and
+decoding have time limits, and each worker's virtual filesystem is discarded
+on success or failure. This does not guarantee that arbitrarily large videos
+will fit in a browser's memory. Keep the FFmpeg build patched and review its
+GPL and corresponding-source obligations before distributing it.
+
+Contact messages and usage counters are permanently cleared at midnight UTC
+(normally within 60 seconds while running). All license rows and signing secrets
+are preserved. The first rollout initializes the schedule without an immediate
+purge; a persisted marker enables catch-up on restart after missed days. Deletes
+and marker updates commit atomically, and failures are logged and retried.
+
+Protect and encrypt backups; they may still contain contact names, email
+addresses, messages, license hashes, and the signing secret. Daily row deletion
+does not purge backups or guarantee physical erasure from SQLite/WAL pages.
+Define a separate backup retention policy. Do not expose the data directory
+through a static server or include it in images/commits.
 
 Legacy `pro_licenses` records are not trusted or migrated, and old demo/signed
 tokens no longer work. Existing tables are retained to avoid deleting operator

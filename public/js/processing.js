@@ -152,7 +152,9 @@ export async function runProcessingPipeline() {
       for (let i = 0; i < state.files.length; i++) {
         const f = state.files[i];
         setProgress((i / state.files.length) * 90, `Batch converting (${i + 1}/${state.files.length}): ${f.name}...`);
-        const buf = i === 0 ? state.decodedBuffer : await global.PureAudioEngine.decodeMediaFile(f);
+        const buf = i === 0 ? state.decodedBuffer : await global.PureAudioEngine.decodeMediaFile(f, (status) => {
+          setProgress((i / state.files.length) * 90, `${f.name}: ${status}`);
+        });
         const processed = await applyActiveToolDSP(buf);
         const { kbps, forceMono } = computeTargetBitrate(processed.duration);
         const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono);

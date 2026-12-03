@@ -1,3 +1,10 @@
+FROM node:22-slim AS browser-assets
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+COPY scripts/prepare-ffmpeg.mjs scripts/prepare-ffmpeg.mjs
+RUN npm run prepare:ffmpeg
+
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -14,6 +21,7 @@ RUN groupadd --gid 10001 puremp3 \
     && chown puremp3:puremp3 /data
 COPY --chown=puremp3:puremp3 server.py /app/server.py
 COPY --chown=puremp3:puremp3 public/ /app/public/
+COPY --from=browser-assets --chown=puremp3:puremp3 /build/public/vendor/ /app/public/vendor/
 
 USER 10001:10001
 EXPOSE 8080
