@@ -60,7 +60,8 @@ files, contact messages, or signing secrets in issues.
   share the proxy's limits. Limits reset on restart and do not replace edge
   abuse protection.
 - Encoder script version and subresource integrity are pinned. The default CSP
-  permits only same-origin scripts and jsDelivr, same-origin API connections,
+  permits only same-origin scripts and jsDelivr, API connections to the same
+  origin and the pinned WASM CDN,
   same-origin workers, and blob media. `wasm-unsafe-eval` permits WebAssembly
   compilation without enabling general JavaScript `unsafe-eval`. The
   single-threaded build does not need SharedArrayBuffer or COOP/COEP headers.
@@ -83,8 +84,10 @@ Clear browser storage on shared devices. HTTPS is required in production.
 The jsDelivr request exposes ordinary network metadata to that third party,
 but does not send audio. Keep legal/privacy copy accurate for your deployment.
 
-FFmpeg assets are copied from pinned npm packages at build/preparation time and
-served by the app. A fallback loads about 31 MB of WASM and may use much more
+FFmpeg assets are copied from pinned npm packages at build/preparation time.
+Local builds serve them from the app; the Cloudflare build uses jsDelivr for the
+WASM binary due to the asset size limit. jsDelivr receives network metadata,
+not the user's media. A fallback loads about 31 MB of WASM and may use much more
 memory for the input and decoded PCM. Fallback jobs run serially; loading and
 decoding have time limits, and each worker's virtual filesystem is discarded
 on success or failure. This does not guarantee that arbitrarily large videos

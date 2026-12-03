@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg.mjs",
+    "build:cloudflare": "node scripts/prepare-ffmpeg.mjs --cloudflare",
     "test": "node --test tests/js/*.test.js",
     "test:browser": "playwright test"
   },

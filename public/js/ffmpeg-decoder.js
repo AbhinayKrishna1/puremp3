@@ -4,8 +4,11 @@ const DECODE_TIMEOUT_MS = 180000;
 
 async function createEngine() {
   try {
-    const { FFmpeg } = await import(new URL('ffmpeg/index.js', ASSET_BASE).href);
-    return new FFmpeg();
+    const [{ FFmpeg }, { wasmURL }] = await Promise.all([
+      import(new URL('ffmpeg/index.js', ASSET_BASE).href),
+      import(new URL('ffmpeg-core/wasm-url.js', ASSET_BASE).href),
+    ]);
+    return { ffmpeg: new FFmpeg(), wasmURL };
   } catch (error) {
     throw new Error(
       'Browser FFmpeg assets are unavailable. Run npm ci && npm run prepare:ffmpeg, then reload the page.',
@@ -21,10 +24,11 @@ export function createFFmpegDecoder(makeEngine = createEngine) {
     let ffmpeg;
     try {
       onStatus('Loading browser FFmpeg (about 31 MB). Your file stays on this device...');
-      ffmpeg = await makeEngine();
+      const engine = await makeEngine();
+      ffmpeg = engine.ffmpeg;
       await ffmpeg.load({
         coreURL: new URL('ffmpeg-core/ffmpeg-core.js', ASSET_BASE).href,
-        wasmURL: new URL('ffmpeg-core/ffmpeg-core.wasm', ASSET_BASE).href,
+        wasmURL: engine.wasmURL,
       }, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
 
       const extension = String(filename).match(/\.([a-z0-9]{1,10})$/i)?.[1].toLowerCase() || 'bin';

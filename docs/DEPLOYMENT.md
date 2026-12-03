@@ -17,6 +17,16 @@ The free audio tools can run as static assets, but static Cloudflare assets/Page
 hosting does not implement the APIs. Full licensing, usage counters, and contact
 storage require this Python backend at the same origin as the frontend.
 
+For Cloudflare Workers Builds, set the build command to
+`npm ci && npm run build:cloudflare`, the deploy command to
+`npx wrangler deploy`, and `NODE_VERSION=22` in build environment variables.
+The build copies the browser wrapper and worker locally, but configures the
+WASM binary to load from pinned jsDelivr because its 31 MB size exceeds the
+25 MiB Cloudflare asset limit. The build removes any stale generated local WASM
+from the output. If a custom CSP is configured, allow same-origin workers,
+`'wasm-unsafe-eval'`, and connections to `https://cdn.jsdelivr.net`. The
+single-threaded build does not require COOP/COEP.
+
 ## Local Docker smoke check
 
 ```sh
@@ -182,7 +192,8 @@ legacy demo rows or delete old tables without reviewing retained data.
   and restart the Python server/refresh the browser. Confirm that the same-origin
   worker JS and `ffmpeg-core.wasm` return 200 (WASM must use `application/wasm`),
   and that your proxy preserves the app CSP permitting same-origin workers and
-  `wasm-unsafe-eval`. The single-thread build does not need COOP/COEP.
+  `wasm-unsafe-eval`. For Cloudflare builds check the jsDelivr WASM request and
+  allow that origin in `connect-src`. The single-thread build does not need COOP/COEP.
   Files without audio, unsupported/encrypted codecs, timeouts, and memory
   exhaustion can still fail explicitly. All extraction remains browser-side;
   internal WAV/PCM is never offered as a replacement for MP3 output.

@@ -138,6 +138,23 @@ See [deployment instructions](docs/DEPLOYMENT.md) for HTTPS, persistent storage,
 configuration, backups, upgrades, and license administration, and the
 [security policy](SECURITY.md) for the trust model and reporting.
 
+### Cloudflare build
+
+For a Git-connected Worker, use **Workers & Pages → your Worker → Settings →
+Builds**:
+
+- Build command: `npm ci && npm run build:cloudflare`
+- Deploy command: `npx wrangler deploy`
+- Build environment variable: `NODE_VERSION=22`
+
+Commit and push these changes to trigger a build. The build prepares the wrapper
+and worker from npm and serves the oversized WASM from pinned jsDelivr because
+Cloudflare static assets have a 25 MiB per-file limit. It removes only the
+generated local `public/vendor/ffmpeg-core/ffmpeg-core.wasm` if present.
+The CDN receives network metadata but no selected audio. A custom CSP must allow
+`connect-src https://cdn.jsdelivr.net` alongside `'self'`; workers must be allowed
+from `'self'` and WASM compilation allowed via `'wasm-unsafe-eval'`.
+
 Static hosting (including Cloudflare assets/Pages) can serve the free local
 audio tools, but **does not run Python, SQLite, licensing, or contact APIs**.
 Deploy the backend/container for the full application. An assets-only Wrangler

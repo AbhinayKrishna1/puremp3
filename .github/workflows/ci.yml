@@ -42,6 +42,8 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run build:cloudflare
+      - run: npm run test:browser -- --grep "real FFmpeg worker extracts MOV audio"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
