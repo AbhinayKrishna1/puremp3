@@ -72,15 +72,21 @@
     return `${exp === 0 ? Math.round(val) : val.toFixed(1)} ${units[exp]}`;
   }
 
-  async function decodeMediaFile(file) {
+  async function decodeMediaFile(file, onStatus = () => {}) {
     const arrayBuffer = await file.arrayBuffer();
     const ctx = getAudioContext();
     try {
       return await ctx.decodeAudioData(arrayBuffer.slice(0));
-    } catch (_) {
-      throw new Error(
-        `Unable to decode "${file.name}". Please select a supported audio or video file.`
-      );
+    } catch {
+      try {
+        const { decodeWithFFmpeg } = await import('./ffmpeg-decoder.js');
+        const decoded = await decodeWithFFmpeg(arrayBuffer, file.name, onStatus);
+        return await ctx.decodeAudioData(decoded);
+      } catch (error) {
+        throw new Error(`Unable to decode "${file.name}". ${error.message || error}`, {
+          cause: error,
+        });
+      }
     }
   }
 

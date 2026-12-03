@@ -7,3 +7,5 @@ playwright-report/
 test-results/
 .env
 .DS_Store
+/public/vendor/ffmpeg/
+/public/vendor/ffmpeg-core/

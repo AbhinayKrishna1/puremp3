@@ -6,13 +6,35 @@ counters, contact-message storage, and server-validated Pro licenses.
 
 ## Run locally
 
-Requires Python 3.11+. No Python packages, Node runtime, or FFmpeg are needed
-to run the application.
+Requires Python 3.11+. No Python packages or native FFmpeg installation are
+needed. Prepare the browser FFmpeg assets once with Node 22+:
 
 ```sh
+npm ci
+npm run prepare:ffmpeg
 python3 server.py
 # Open http://127.0.0.1:8080 (use this exact origin)
 ```
+
+These commands are for you to run; dependency declarations alone do not download
+the browser engine. Restart an already-running Python server after updating its
+CSP headers, then refresh the page.
+
+The app tries the fast native browser decoder first. If that rejects a MOV or
+another container/codec, it loads the self-hosted **single-threaded FFmpeg/WASM**
+worker on demand and extracts its first audio track, entirely in browser memory.
+The approximately 31 MB WASM asset is served from `public/vendor/`, not a
+third-party runtime CDN. No audio is uploaded. Node is needed only for asset
+preparation, not to run the prepared application; no system FFmpeg is installed.
+
+MOV support still requires an audio track and a codec supported by the bundled
+FFmpeg build. Damaged/encrypted files, memory exhaustion, and decoding timeouts
+produce explicit errors. Large phone videos can be slow or exceed browser memory.
+The worker and temporary files are discarded after each decode. Missing assets
+produce a setup error rather than silently pretending the file is supported.
+
+The intermediate PCM/WAV is only an internal decoding step, **not a download
+fallback**. Final output remains MP3:
 
 MP3 encoding uses the pinned, integrity-checked lamejs 1.2.1 browser script from
 jsDelivr. If the encoder cannot load or fails, conversion reports an error;
@@ -40,14 +62,31 @@ and before batch processing; expiry and revocation fail closed. After a token
 expires, enter the license key again. Client-side feature controls are not DRM:
 users control their browser and all audio processing is local.
 
+## Daily database cleanup
+
+The running Python service permanently clears **contact messages and usage
+counters at midnight UTC** (within 60 seconds under normal operation).
+**All licenses are preserved**, including expired/revoked records. Usage totals
+therefore describe the current UTC day, not lifetime conversions.
+
+The first rollout schedules the first purge for the next UTC midnight; it does
+not immediately wipe existing records. A persisted date marker prevents duplicate
+purges after restarts, and missed cleanups run when the service next starts.
+Cleanup is transactional; failures roll back, are logged, and retry within one
+minute. Restart the backend after updating to enable the scheduler.
+
+This removes database rows, not backup copies or guaranteed forensic remnants
+in SQLite/WAL storage. Apply a separate backup retention policy.
+
 ## Tests
 
-Requires Node 22+ for development tests only.
+Requires Node 22+ for asset preparation and development tests.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 npm ci
+npm run prepare:ffmpeg
 npm test
 npx playwright install chromium
 PYTHON=.venv/bin/python npm run test:browser
@@ -57,7 +96,11 @@ The HTTP integration tests use temporary databases and ephemeral ports. Chromium
 tests run the real backend and encoder with synthetic audio; the pinned encoder
 fixture is served from the test-only npm dependency, so tests do not require CDN
 access. Browser tests use port 18765 by default (`PUREMP3_TEST_PORT` overrides it)
-and clean their temporary data. CI runs Python 3.11/3.14 tests, Node tests,
+and clean their temporary data. The real MOV/WASM integration test generates a
+MOV fixture in the browser, extracts its audio, and checks non-silent MP3 output.
+It is explicitly skipped if browser assets have not been prepared; mock fallback
+and missing-asset tests still run. CI prepares assets and runs that real test.
+CI runs Python 3.11/3.14 tests, Node tests,
 Chromium integration tests, and a Docker Compose persistence/health smoke test.
 
 ## Code layout
@@ -75,6 +118,10 @@ Chromium integration tests, and a Docker Compose persistence/health smoke test.
   and Pro/legal/contact dialogs.
 - [audio-engine.js](public/js/audio-engine.js): standalone Web Audio DSP, MP3,
   and ZIP engine; preserves the `PureAudioEngine` browser API.
+- [ffmpeg-decoder.js](public/js/ffmpeg-decoder.js): lazy browser-only decode
+  fallback with serialized workers, timeouts, and in-memory cleanup.
+- [prepare-ffmpeg.mjs](scripts/prepare-ffmpeg.mjs): copies pinned npm browser
+  modules and WASM into generated, gitignored static assets.
 - [server.py](server.py): HTTP API, SQLite transactions, and local license CLI.
 
 Modules use native ES imports without a bundler. Cross-module functions are
@@ -95,3 +142,8 @@ Static hosting (including Cloudflare assets/Pages) can serve the free local
 audio tools, but **does not run Python, SQLite, licensing, or contact APIs**.
 Deploy the backend/container for the full application. An assets-only Wrangler
 configuration is not a full-stack deployment.
+
+The stock `@ffmpeg/core` package declares GPL-2.0-or-later; the JS wrapper is MIT.
+Review upstream licenses and corresponding-source obligations before distributing
+public builds. Generated notices do not replace those obligations. See the
+[upstream licensing FAQ](https://ffmpegwasm.netlify.app/docs/faq/#what-is-the-license-of-ffmpegwasm).

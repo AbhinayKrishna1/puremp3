@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
 import { seedClipsForDuration } from './configuration.js';
 import { requireProAccess } from './backend.js';
-import { updateInspectorSummary, showError, hideError, escapeHTML } from './processing.js';
+import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
 import { openProModal } from './dialogs.js';
 
 export async function handleSelectedFiles(fileList) {
@@ -34,7 +34,9 @@ export async function handleSelectedFiles(fileList) {
     $('dropzone').classList.add('hidden');
     $('loaded-file-panel').classList.remove('hidden');
 
-    const buffer = await global.PureAudioEngine.decodeMediaFile(primary);
+    const buffer = await global.PureAudioEngine.decodeMediaFile(primary, (status) => {
+      $('loaded-meta').textContent = status;
+    });
     state.decodedBuffer = buffer;
 
     const durStr = global.PureAudioEngine.formatDuration(buffer.duration);
@@ -227,7 +229,9 @@ export async function handleMedleyFiles(fileList) {
 
   for (const file of Array.from(fileList)) {
     try {
-      const buf = await global.PureAudioEngine.decodeMediaFile(file);
+      const buf = await global.PureAudioEngine.decodeMediaFile(file, (status) => {
+        setProgress(0, `${file.name}: ${status}`);
+      });
       state.medleySongs.push({
         id: state.nextMedleyId++,
         file,
@@ -237,6 +241,8 @@ export async function handleMedleyFiles(fileList) {
       });
     } catch (err) {
       showError(err.message);
+    } finally {
+      $('progress-panel').classList.add('hidden');
     }
   }
   renderMedleyList();

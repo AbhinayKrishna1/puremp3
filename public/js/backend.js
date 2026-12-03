@@ -46,7 +46,7 @@ export async function initBackendState() {
 
 export function updateStatsBadge(total) {
   if (total > 0) {
-    $('stats-count-text').textContent = `${total.toLocaleString()} files processed privately`;
+    $('stats-count-text').textContent = `${total.toLocaleString()} files processed privately today (UTC)`;
   }
 }
 

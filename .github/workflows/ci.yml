@@ -38,6 +38,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - run: npm run prepare:ffmpeg
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

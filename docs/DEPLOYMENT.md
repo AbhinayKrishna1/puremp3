@@ -3,7 +3,13 @@
 ## Requirements and topology
 
 Use Python 3.11+ or Docker with Compose v2 (`--wait` support). No Python packages
-are required. Deploy **one app process/replica** with a local persistent SQLite
+or native FFmpeg installation are required. For native/static deployments,
+run `npm ci && npm run prepare:ffmpeg` once using Node 22+, then deploy the
+generated `public/vendor/ffmpeg/` and `public/vendor/ffmpeg-core/` directories
+alongside the other public assets. They are gitignored, not committed binaries.
+The Docker build prepares these in a separate Node stage; the runtime stays
+Python-only. Check that your host supports the approximately 31 MB WASM asset.
+Deploy **one app process/replica** with a local persistent SQLite
 volume, behind a TLS reverse proxy. Do not put SQLite WAL files on network
 filesystems, share a volume across hosts, or horizontally scale this deployment.
 
@@ -113,6 +119,25 @@ Tokens expire after one hour (or earlier if the license expires); users enter
 their original key again to reactivate. Revocation is checked on verification
 and before each batch. Already-running local work is not remotely stopped.
 
+## Daily retention
+
+The Python service automatically clears all `contact_messages` and `tool_stats`
+rows at **00:00 UTC** each day (normally within 60 seconds). All license records,
+including revoked/expired licenses, and the signing secret are preserved. No
+cron package, system FFmpeg, or additional Python dependency is required.
+
+Restart the service after deploying the update. Initial schema setup records
+the current UTC day, so the first purge occurs at the next midnight rather than
+immediately. A `daily_cleanup` marker is committed with each purge. After downtime,
+the next service startup catches up once; same-day restarts do not delete newer
+messages or counters again. Cleanup failures are rolled back, logged, and retried
+within one minute. Monitor logs for `Daily UTC cleanup completed` and failures.
+
+Usage summaries now reset daily and are not lifetime statistics. The schedule
+is UTC regardless of the host timezone. Logical row deletion does not securely
+erase SQLite/WAL remnants or remove data from backups; manage encrypted backup
+retention separately.
+
 ## Backups, upgrades, and recovery
 
 1. Back up the database using SQLite's online backup API (not a raw copy of only
@@ -153,6 +178,14 @@ legacy demo rows or delete old tables without reviewing retained data.
   Do not ignore SQLite errors or move a live WAL database between hosts.
 - **429:** retry after the response's Retry-After interval; review shared proxy
   IP limits and edge abuse controls.
+- **MOV/other container cannot decode:** run `npm ci && npm run prepare:ffmpeg`
+  and restart the Python server/refresh the browser. Confirm that the same-origin
+  worker JS and `ffmpeg-core.wasm` return 200 (WASM must use `application/wasm`),
+  and that your proxy preserves the app CSP permitting same-origin workers and
+  `wasm-unsafe-eval`. The single-thread build does not need COOP/COEP.
+  Files without audio, unsupported/encrypted codecs, timeouts, and memory
+  exhaustion can still fail explicitly. All extraction remains browser-side;
+  internal WAV/PCM is never offered as a replacement for MP3 output.
 - **MP3 encoding unavailable:** check jsDelivr access, browser CSP/SRI errors,
   and content blockers. A blocked or failed encoder deliberately produces no
   download. No WAV fallback exists.

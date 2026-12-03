@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const config = JSON.parse(readFileSync('public/config/app-config.json', 'utf8'));
@@ -101,6 +101,96 @@ test('encoder loading failure shows an error and never offers a WAV download', a
   await expect(page.locator('#result-panel')).toBeHidden();
   await expect(page.locator('#progress-panel')).toBeHidden();
   await expect(page.locator('#convert-action-btn')).toBeEnabled();
+});
+
+test('native decoding failures use the browser fallback before MP3 encoding', async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeDecode = AudioContext.prototype.decodeAudioData;
+    let first = true;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      if (first) {
+        first = false;
+        return Promise.reject(new Error('Native container unsupported'));
+      }
+      return nativeDecode.apply(this, args);
+    };
+  });
+  await page.route('**/js/ffmpeg-decoder.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `export async function decodeWithFFmpeg(bytes, name, onStatus) {
+      window.fallbackFilename = name;
+      onStatus('Extracting audio with browser FFmpeg...');
+      return bytes;
+    }`,
+  }));
+  await page.goto('/mp4-video-to-mp3');
+  await page.locator('#file-input').setInputFiles({ ...wave(), name: 'container.mov' });
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:');
+  expect(await page.evaluate(() => window.fallbackFilename)).toBe('container.mov');
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#result-title-text')).toContainText('.mp3');
+});
+
+test('unprepared FFmpeg assets give an actionable error instead of pretending MOV decoded', async ({ page }) => {
+  await page.addInitScript(() => {
+    AudioContext.prototype.decodeAudioData = async () => { throw new Error('Unsupported container'); };
+  });
+  await page.route('**/vendor/ffmpeg/index.js', (route) => route.fulfill({
+    status: 404, contentType: 'text/plain', body: 'Not prepared',
+  }));
+  await page.goto('/mp4-video-to-mp3');
+  await page.locator('#file-input').setInputFiles({ ...wave(), name: 'container.mov' });
+  await expect(page.locator('#error-banner')).toContainText('npm ci && npm run prepare:ffmpeg');
+  await expect(page.locator('#result-panel')).toBeHidden();
+});
+
+test('real FFmpeg worker extracts MOV audio and the app produces MP3', async ({ page }) => {
+  test.skip(!existsSync('public/vendor/ffmpeg-core/ffmpeg-core.wasm'),
+    'Run npm ci && npm run prepare:ffmpeg to enable the real WASM integration test.');
+  test.setTimeout(120000);
+  await page.goto('/mp4-video-to-mp3');
+  const mov = await page.evaluate(async (wav) => {
+    const { FFmpeg } = await import('/vendor/ffmpeg/index.js');
+    const ffmpeg = new FFmpeg();
+    try {
+      await ffmpeg.load({
+        coreURL: new URL('/vendor/ffmpeg-core/ffmpeg-core.js', location.href).href,
+        wasmURL: new URL('/vendor/ffmpeg-core/ffmpeg-core.wasm', location.href).href,
+      });
+      await ffmpeg.writeFile('tone.wav', new Uint8Array(wav));
+      const code = await ffmpeg.exec(['-i', 'tone.wav', '-c:a', 'pcm_s16le', '-f', 'mov', 'tone.mov'], 30000);
+      if (code !== 0) throw new Error('Could not generate the MOV test fixture');
+      return Array.from(await ffmpeg.readFile('tone.mov'));
+    } finally {
+      ffmpeg.terminate();
+    }
+  }, [...wave().buffer]);
+  await page.evaluate(() => {
+    const nativeDecode = AudioContext.prototype.decodeAudioData;
+    window.nativeDecodeAttempts = 0;
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      if (++window.nativeDecodeAttempts === 1) return Promise.reject(new Error('Native MOV unsupported'));
+      return nativeDecode.apply(this, args);
+    };
+  });
+  await page.locator('#file-input').setInputFiles({
+    name: 'real-container.mov', mimeType: 'video/quicktime', buffer: Buffer.from(mov),
+  });
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:', { timeout: 60000 });
+  expect(await page.evaluate(() => window.nativeDecodeAttempts)).toBe(2);
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#result-title-text')).toContainText('.mp3');
+  const peak = await page.evaluate(async () => {
+    const { state } = await import('/js/state.js');
+    const context = new AudioContext();
+    try {
+      const decoded = await context.decodeAudioData(await state.mainDownloadBlob.arrayBuffer());
+      return Math.max(...decoded.getChannelData(0).subarray(0, 10000));
+    } finally {
+      await context.close();
+    }
+  });
+  expect(peak).toBeGreaterThan(0.1);
 });
 
 test('offline verification and demo activation fail closed', async ({ page }) => {
