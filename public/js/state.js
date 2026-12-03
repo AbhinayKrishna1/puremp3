@@ -1,0 +1,41 @@
+export const global = globalThis;
+
+export const STORAGE_KEYS = {
+  theme: 'audio_suite_theme',
+  proToken: 'audio_suite_pro_token',
+};
+
+export const state = {
+  config: null,
+  tools: [],
+  view: 'home',
+  categoryFilter: 'All',
+  activeTool: null,
+  bitrate: 192,
+  isPro: false,
+
+  files: [],
+  decodedBuffer: null,
+  isPlayingFull: false,
+
+  trimMode: 'clips',
+  clips: [],
+  nextClipId: 1,
+  multiClipOutput: 'merge',
+
+  medleySongs: [],
+  nextMedleyId: 1,
+
+  compressTargetMB: 5,
+  volumeMultiplier: 2.5,
+  minSilenceSec: 1.2,
+  playbackRate: 0.85,
+  reverbAmount: 0.4,
+  loopCount: 3,
+
+  mainDownloadBlob: null,
+  mainDownloadFilename: '',
+  objectUrls: [],
+};
+
+export const $ = (id) => document.getElementById(id);

@@ -1,0 +1,100 @@
+import { global, STORAGE_KEYS, state, $ } from './state.js';
+import { verifyLicense, requestJSON } from './api.js';
+import { renderAdSlots } from './shell.js';
+import { drawWaveform } from './media.js';
+import { showError } from './processing.js';
+import { openProModal } from './dialogs.js';
+
+export function initTheme() {
+  const saved = localStorage.getItem(STORAGE_KEYS.theme);
+  const prefersDark = global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+
+  $('theme-toggle-btn').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    localStorage.setItem(STORAGE_KEYS.theme, next);
+    drawWaveform();
+  });
+}
+
+export function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  $('theme-toggle-btn').textContent = theme === 'dark' ? '☀' : '☾';
+}
+
+export async function initBackendState() {
+  const savedToken = localStorage.getItem(STORAGE_KEYS.proToken);
+  if (savedToken) {
+    try {
+      const verified = await verifyLicense(savedToken);
+      if (verified) activateProUI(verified.expires_at);
+      else localStorage.removeItem(STORAGE_KEYS.proToken);
+    } catch (error) {
+      deactivateProUI();
+      showError(`Unable to verify Pro access: ${error.message}`);
+    }
+  }
+
+  try {
+    const data = await requestJSON('/api/stats/summary');
+    updateStatsBadge(data.total_conversions || 0);
+  } catch (error) {
+    console.warn('Usage statistics are unavailable:', error);
+  }
+}
+
+export function updateStatsBadge(total) {
+  if (total > 0) {
+    $('stats-count-text').textContent = `${total.toLocaleString()} files processed privately`;
+  }
+}
+
+export async function trackConversionStat(toolId) {
+  try {
+    const data = await requestJSON('/api/stats/track', { tool_id: toolId });
+    updateStatsBadge(data.total_conversions || 0);
+  } catch (error) {
+    console.warn('Could not record conversion statistics:', error);
+  }
+}
+
+let proExpiryTimer;
+
+export function activateProUI(expiresAt) {
+  clearTimeout(proExpiryTimer);
+  state.isPro = true;
+  const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
+  const btn = $('pro-header-btn');
+  btn.textContent = proCfg.activeLabel || '✓ Pro Active';
+  btn.classList.add('pro-unlocked');
+  renderAdSlots();
+  proExpiryTimer = setTimeout(deactivateProUI, Math.max(0, expiresAt * 1000 - Date.now()));
+}
+
+export function deactivateProUI() {
+  clearTimeout(proExpiryTimer);
+  state.isPro = false;
+  localStorage.removeItem(STORAGE_KEYS.proToken);
+  const proCfg = state.config.monetization?.pro || {};
+  const plan = (proCfg.plans || []).find((p) => p.featured) || (proCfg.plans || [])[0];
+  $('pro-header-btn').textContent = `${proCfg.badgeLabel || 'Pro'}${plan ? ` · ${plan.priceDisplay}` : ''}`;
+  $('pro-header-btn').classList.remove('pro-unlocked');
+  $('inprogress-ad-slot').classList.remove('hidden');
+  $('leaderboard-ad-slot').classList.remove('hidden');
+  renderAdSlots();
+}
+
+export async function requireProAccess() {
+  const token = localStorage.getItem(STORAGE_KEYS.proToken);
+  try {
+    const verified = token ? await verifyLicense(token) : null;
+    if (!verified) throw new Error('Activate a valid Pro license to use batch mode.');
+    activateProUI(verified.expires_at);
+    return true;
+  } catch (error) {
+    deactivateProUI();
+    openProModal(error.message);
+    return false;
+  }
+}

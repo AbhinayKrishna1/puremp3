@@ -36,8 +36,7 @@
         "Batch Mode: Drop multiple voice notes or videos at once & download as 1 ZIP",
         "Unlimited Medley Songs: Combine full multi-song dance & Sangeet sequences",
         "Ad-Free Workspace: Removes all display banner slots automatically"
-      ],
-      "demoKey": "PUREMP3-PRO-DEMO"
+      ]
     },
     "adsense": {
       "enabled": false,
@@ -137,7 +136,8 @@
       "title": "Privacy Policy",
       "paragraphs": [
         "100% Client-Side Audio Processing: Audio and video files you select are decoded and converted directly inside your browser RAM using Web Audio APIs. Your recordings are never uploaded to or stored on external servers.",
-        "Preferences & Anonymous Telemetry: Basic UI settings (theme and Pro pass token) are saved in browser local storage, and anonymous tool usage counters help improve reliability without collecting personal media.",
+        "Preferences & Usage Counters: Theme and a short-lived Pro access token are saved in browser local storage. Tool conversion counters are sent to the backend without media. License validation stores hashed license keys, plans, expiry, and revocation status on the server.",
+        "Contact & Third Parties: Contact forms send your name, email address, and message to the server for storage. The MP3 encoder loads from jsDelivr, which receives ordinary network metadata but no selected audio. Contact the deployment operator about message retention and deletion.",
         "Advertising Partners: When display ads are enabled, partners such as Google AdSense may use cookies to show relevant ads. You can manage ad personalization anytime via Google Ad Settings."
       ]
     },

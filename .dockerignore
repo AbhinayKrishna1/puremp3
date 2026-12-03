@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+.env
+data
+node_modules
+tests
+test-results
+playwright-report
+__pycache__
+*.py[cod]
