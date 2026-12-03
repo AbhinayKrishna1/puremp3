@@ -30,11 +30,13 @@ export async function initBackendState() {
     try {
       const verified = await verifyLicense(savedToken);
       if (verified) activateProUI(verified.expires_at);
-      else localStorage.removeItem(STORAGE_KEYS.proToken);
+      else deactivateProUI();
     } catch (error) {
       deactivateProUI();
       showError(`Unable to verify Pro access: ${error.message}`);
     }
+  } else {
+    renderAdSlots();
   }
 
   try {
@@ -100,11 +102,11 @@ export function deactivateProUI() {
   renderAdSlots();
 }
 
-export async function requireProAccess() {
+export async function requireProAccess(reason) {
   const token = localStorage.getItem(STORAGE_KEYS.proToken);
   try {
     const verified = token ? await verifyLicense(token) : null;
-    if (!verified) throw new Error('Activate a valid Pro license to use batch mode.');
+    if (!verified) throw new Error(reason || 'Activate a valid Pro license to use batch mode.');
     activateProUI(verified.expires_at);
     return true;
   } catch (error) {

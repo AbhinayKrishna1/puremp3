@@ -2,7 +2,6 @@ import { global, state, $ } from './state.js';
 import { seedClipsForDuration } from './configuration.js';
 import { requireProAccess } from './backend.js';
 import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
-import { openProModal } from './dialogs.js';
 import { renderIcon } from './icons.js';
 
 export async function handleSelectedFiles(fileList) {
@@ -10,8 +9,12 @@ export async function handleSelectedFiles(fileList) {
   hideError();
 
   const arr = Array.from(fileList);
-  if (arr.length > 1 && !(await requireProAccess())) {
-    openProModal('Batch multi-file mode is part of Pro Pass. Activate your Pro key below to convert multiple files at once.');
+  if (
+    arr.length > 1 &&
+    !(await requireProAccess(
+      'Batch multi-file mode is part of Pro Pass. Activate Pro below to convert multiple files at once.'
+    ))
+  ) {
     state.files = [arr[0]];
   } else {
     state.files = arr;
@@ -228,7 +231,21 @@ export async function handleMedleyFiles(fileList) {
   if (!fileList || !fileList.length) return;
   hideError();
 
-  for (const file of Array.from(fileList)) {
+  const incoming = Array.from(fileList);
+  const freeMax = Number(state.config?.monetization?.pro?.freeMedleyMaxSongs || 2);
+  let filesToLoad = incoming;
+
+  if (
+    state.medleySongs.length + incoming.length > freeMax &&
+    !(await requireProAccess(
+      `Extended Medley mode (${freeMax + 1}+ songs) is part of Pro Pass. Free mode includes up to ${freeMax} songs.`
+    ))
+  ) {
+    const remainingFree = Math.max(0, freeMax - state.medleySongs.length);
+    filesToLoad = incoming.slice(0, remainingFree);
+  }
+
+  for (const file of filesToLoad) {
     try {
       const buf = await global.PureAudioEngine.decodeMediaFile(file, (status) => {
         setProgress(0, `${file.name}: ${status}`);
@@ -252,12 +269,13 @@ export async function handleMedleyFiles(fileList) {
 
 export function renderMedleyList() {
   const list = $('medley-list');
+  const freeMax = Number(state.config?.monetization?.pro?.freeMedleyMaxSongs || 2);
   if (!state.medleySongs.length) {
     list.innerHTML = `
       <div id="medley-empty-dz" class="dropzone">
         <div class="dropzone-icon">${renderIcon('layers', 'ui-icon')}</div>
         <div class="text-md font-bold">Select 2 or More Songs for Your Medley</div>
-        <div class="text-xs text-muted">Choose multiple tracks and customize start &amp; end timestamps for each</div>
+        <div class="text-xs text-muted">Customize start &amp; end timestamps per track${state.isPro ? '' : ` • Free up to ${freeMax} songs (${freeMax + 1}+ with Pro Pass)`}</div>
       </div>
     `;
     const dz = $('medley-empty-dz');
