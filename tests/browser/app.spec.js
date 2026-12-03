@@ -145,17 +145,28 @@ test('unprepared FFmpeg assets give an actionable error instead of pretending MO
 });
 
 test('real FFmpeg worker extracts MOV audio and the app produces MP3', async ({ page }) => {
-  test.skip(!existsSync('public/vendor/ffmpeg-core/ffmpeg-core.wasm'),
+  test.skip(!existsSync('public/vendor/ffmpeg/index.js') ||
+    (!existsSync('public/vendor/ffmpeg-core/ffmpeg-core.wasm') &&
+     !existsSync('node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm')),
     'Run npm ci && npm run prepare:ffmpeg to enable the real WASM integration test.');
   test.setTimeout(120000);
+  if (existsSync('node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm')) {
+    await page.route('https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm',
+      (route) => route.fulfill({
+        contentType: 'application/wasm',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: readFileSync('node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm'),
+      }));
+  }
   await page.goto('/mp4-video-to-mp3');
   const mov = await page.evaluate(async (wav) => {
     const { FFmpeg } = await import('/vendor/ffmpeg/index.js');
+    const { wasmURL } = await import('/vendor/ffmpeg-core/wasm-url.js');
     const ffmpeg = new FFmpeg();
     try {
       await ffmpeg.load({
         coreURL: new URL('/vendor/ffmpeg-core/ffmpeg-core.js', location.href).href,
-        wasmURL: new URL('/vendor/ffmpeg-core/ffmpeg-core.wasm', location.href).href,
+        wasmURL,
       });
       await ffmpeg.writeFile('tone.wav', new Uint8Array(wav));
       const code = await ffmpeg.exec(['-i', 'tone.wav', '-c:a', 'pcm_s16le', '-f', 'mov', 'tone.mov'], 30000);
@@ -268,6 +279,7 @@ test('clip inputs and media names stay text across re-rendering', async ({ page 
 
 test('multi-clip separate output still produces a ZIP with individual MP3s', async ({ page }) => {
   await page.goto('/multi-part-mp3-cutter');
+  await expect(page.locator('#ws-title')).toHaveText('Cut and Join Audio');
   await page.locator('#file-input').setInputFiles(wave());
   await expect(page.locator('#loaded-meta')).toContainText('Duration:');
   await page.locator('#multi-separate-btn').click();

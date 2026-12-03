@@ -266,7 +266,8 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-            "media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; "
+            "media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; "
+            "worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         if self.server.base_url.startswith("https://"):

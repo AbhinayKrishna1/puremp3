@@ -29,10 +29,13 @@ function fakeEngine(overrides = {}) {
   };
 }
 
+const localAsset = new URL('../../public/vendor/ffmpeg-core/ffmpeg-core.wasm', import.meta.url).href;
+const withEngine = (ffmpeg, wasmURL = localAsset) => async () => ({ ffmpeg, wasmURL });
+
 test('fallback extracts only the first audio track, returns the exact bytes, and releases the worker', async () => {
   const ffmpeg = fakeEngine();
   const statuses = [];
-  const decode = createFFmpegDecoder(async () => ffmpeg);
+  const decode = createFFmpegDecoder(withEngine(ffmpeg));
   const output = await decode(new Uint8Array([1, 2, 3]).buffer, '../../clip.MOV', (s) => statuses.push(s));
   assert.equal(output.byteLength, 80);
   assert.deepEqual(ffmpeg.calls[1], ['write', 'input.mov', [1, 2, 3]]);
@@ -53,7 +56,7 @@ test('failed decoding and missing audio never produce success output and always 
     { async writeFile() { throw new Error('out of memory'); } },
   ]) {
     const ffmpeg = fakeEngine(overrides);
-    await assert.rejects(createFFmpegDecoder(async () => ffmpeg)(new ArrayBuffer(8), 'clip.mov'),
+    await assert.rejects(createFFmpegDecoder(withEngine(ffmpeg))(new ArrayBuffer(8), 'clip.mov'),
       /could not extract audio|no decoded audio|out of memory/);
     assert.equal(ffmpeg.calls.at(-1), 'terminate');
   }
@@ -63,7 +66,7 @@ test('load failures terminate the worker and retry creates a fresh engine', asyn
   const first = fakeEngine({ async load() { throw new Error('WASM load failed'); } });
   const second = fakeEngine();
   const engines = [first, second];
-  const decode = createFFmpegDecoder(async () => engines.shift());
+  const decode = createFFmpegDecoder(async () => ({ ffmpeg: engines.shift(), wasmURL: localAsset }));
   await assert.rejects(decode(new ArrayBuffer(8), 'first.mov'), /WASM load failed/);
   assert.equal(first.calls.at(-1), 'terminate');
   assert.equal((await decode(new ArrayBuffer(8), 'second.mov')).byteLength, 80);
@@ -78,10 +81,11 @@ test('concurrent fallback requests run serially rather than multiplying WASM wor
   const decode = createFFmpegDecoder(async () => {
     active++;
     maximum = Math.max(maximum, active);
-    return fakeEngine({
+    const ffmpeg = fakeEngine({
       async exec() { await blocked; return 0; },
       terminate() { active--; },
     });
+    return { ffmpeg, wasmURL: localAsset };
   });
   const first = decode(new ArrayBuffer(8), 'one.mov');
   const second = decode(new ArrayBuffer(8), 'two.mov');
@@ -91,4 +95,16 @@ test('concurrent fallback requests run serially rather than multiplying WASM wor
   await Promise.all([first, second]);
   assert.equal(maximum, 1);
   assert.equal(active, 0);
+});
+
+test('Cloudflare build passes the configured CDN WASM URL to the worker', async () => {
+  const cdn = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm';
+  const ffmpeg = fakeEngine({
+    async load(config) {
+      assert.equal(config.wasmURL, cdn);
+    },
+  });
+  const output = await createFFmpegDecoder(withEngine(ffmpeg, cdn))(new ArrayBuffer(8), 'clip.mov');
+  assert.equal(output.byteLength, 80);
+  assert.equal(ffmpeg.calls.at(-1), 'terminate');
 });
