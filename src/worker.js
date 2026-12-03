@@ -1,6 +1,7 @@
 /**
  * Audio Slice Lab — Cloudflare Worker Edge API & Razorpay Instant-Unlock Engine
  * Runs ONLY on /api/* routes (static files stay on free Cloudflare Static Assets CDN).
+ * Reads plan amounts & pass duration dynamically from /config/app-config.json (zero hardcoding).
  *
  * Required Encrypted Secrets in Cloudflare Dashboard (Workers -> puremp3 -> Settings -> Variables and secrets):
  *   - RAZORPAY_KEY_ID      (e.g. rzp_test_... or rzp_live_...)
@@ -9,12 +10,6 @@
  *   - APP_HMAC_SECRET      (Custom 32+ char secret; auto-derived from RAZORPAY_KEY_SECRET if omitted)
  */
 
-const PLANS = {
-  india: { amountPaise: 9900, currency: 'INR', label: '30-Day Pro Pass (India)', days: 30 },
-  global: { amountPaise: 42500, currency: 'INR', label: '30-Day Pro Pass (Global)', days: 30 },
-};
-
-const TOKEN_TTL_SEC = 30 * 86400;
 let edgeConversionsToday = 0;
 let edgeDayKey = '';
 
@@ -75,6 +70,18 @@ async function getSigningSecret(env) {
   return null;
 }
 
+async function loadDynamicProConfig(request, env) {
+  if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+    const cfgUrl = new URL('/config/app-config.json', request.url);
+    const res = await env.ASSETS.fetch(new Request(cfgUrl.toString()));
+    if (res.ok) {
+      const cfg = await res.json();
+      return (cfg && cfg.monetization && cfg.monetization.pro) || {};
+    }
+  }
+  return {};
+}
+
 function utf8ToUpperHex(str) {
   return Array.from(new TextEncoder().encode(str), (b) => b.toString(16).padStart(2, '0'))
     .join('')
@@ -90,10 +97,6 @@ function upperHexToUtf8(hex) {
   return new TextDecoder().decode(bytes);
 }
 
-/**
- * Issues a stateless, case-insensitive cryptographically signed 30-day portable License Key (ASL1-...)
- * so buyers can unlock Pro across laptop & phone without needing an external database.
- */
 async function issueSignedLicenseKey(planLabel, expiresAtSec, signingSecret) {
   const payloadHex = utf8ToUpperHex(JSON.stringify({ p: planLabel, e: expiresAtSec }));
   const sigHex = (await hmacSha256Hex(signingSecret, `LICENSE:${payloadHex}`)).slice(0, 32).toUpperCase();
@@ -128,13 +131,11 @@ async function verifySignedLicenseKey(rawKey, signingSecret) {
 }
 
 async function issueSessionToken(planLabel, licenseExpiresAt, signingSecret) {
-  const now = Math.floor(Date.now() / 1000);
-  const tokenExp = Math.min(licenseExpiresAt, now + TOKEN_TTL_SEC);
-  const payloadB64 = toBase64Url(JSON.stringify({ p: planLabel, e: tokenExp, le: licenseExpiresAt }));
+  const payloadB64 = toBase64Url(JSON.stringify({ p: planLabel, e: licenseExpiresAt }));
   const sig = await hmacSha256Hex(signingSecret, `SESSION:${payloadB64}`);
   return {
     token: `${payloadB64}.${sig}`,
-    expires_at: tokenExp,
+    expires_at: licenseExpiresAt,
   };
 }
 
@@ -221,7 +222,7 @@ export default {
       return jsonResponse(200, { ok: true, message: 'Thank you! Your message has been received.' });
     }
 
-    // 1. Create Razorpay Order
+    // 1. Create Razorpay Order (Amounts & Pass Days Read Dynamically from app-config.json)
     if (path === '/api/razorpay/create-order') {
       if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
         return jsonResponse(503, {
@@ -229,9 +230,18 @@ export default {
           error: 'Razorpay keys are not configured yet in Cloudflare Settings -> Variables and secrets.',
         });
       }
-      const planId = body.plan_id === 'global' ? 'global' : 'india';
-      const plan = PLANS[planId];
+      const proCfg = await loadDynamicProConfig(request, env);
+      const plans = proCfg.plans || [];
+      const planId = String(body.plan_id || '').trim();
+      const plan = plans.find((p) => p.id === planId);
+      const days = Number(proCfg.passDays);
+      const amount = plan && Number(plan.amountPaise);
 
+      if (!plan || !Number.isInteger(amount) || amount < 100 || !Number.isInteger(days) || days < 1) {
+        return jsonResponse(400, { ok: false, error: 'Unknown or unconfigured payment plan.' });
+      }
+
+      const label = `${days}-Day Pro Pass (${plan.id})`;
       const authHeader = 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
       const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
@@ -240,10 +250,10 @@ export default {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          amount: plan.amountPaise,
-          currency: plan.currency,
+          amount,
+          currency: 'INR',
           receipt: `asl_${Date.now()}`,
-          notes: { plan_id: planId, product: 'Audio Slice Lab Pro Pass' },
+          notes: { plan_id: plan.id, days: String(days) },
         }),
       });
 
@@ -261,23 +271,21 @@ export default {
         order_id: orderData.id,
         amount: orderData.amount,
         currency: orderData.currency,
-        plan_label: plan.label,
+        plan_label: label,
       });
     }
 
-    // 2. Verify Razorpay Payment Signature & Auto-Issue 30-Day Pro Pass
+    // 2. Verify Razorpay Signature + Captured Status & Auto-Issue Pro Pass
     if (path === '/api/razorpay/verify-payment') {
-      if (!env.RAZORPAY_KEY_SECRET) {
-        return jsonResponse(503, { ok: false, error: 'Payment verification secret is not configured.' });
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+        return jsonResponse(503, { ok: false, error: 'Payment verification keys are not configured.' });
       }
       const orderId = String(body.razorpay_order_id || '').trim();
       const paymentId = String(body.razorpay_payment_id || '').trim();
       const signature = String(body.razorpay_signature || '').trim().toLowerCase();
-      const planId = body.plan_id === 'global' ? 'global' : 'india';
-      const plan = PLANS[planId];
 
-      if (!orderId || !paymentId || !signature) {
-        return jsonResponse(400, { ok: false, error: 'Missing Razorpay payment verification parameters.' });
+      if (!/^order_[A-Za-z0-9]+$/.test(orderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^[a-f0-9]{64}$/.test(signature)) {
+        return jsonResponse(400, { ok: false, error: 'Invalid payment verification parameters.' });
       }
 
       const expectedSig = await hmacSha256Hex(env.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`);
@@ -285,15 +293,33 @@ export default {
         return jsonResponse(400, { ok: false, error: 'Payment signature verification failed.' });
       }
 
+      // Fetch authoritative payment state directly from Razorpay API (prevents plan spoofing or uncaptured orders)
+      const authHeader = 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
+      const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+        headers: { Authorization: authHeader },
+      });
+      const payment = await payRes.json();
+      if (!payRes.ok || payment.id !== paymentId || payment.order_id !== orderId || payment.status !== 'captured') {
+        return jsonResponse(400, { ok: false, error: 'Payment has not been captured or does not match order.' });
+      }
+
+      const proCfg = await loadDynamicProConfig(request, env);
+      const matchedPlan = (proCfg.plans || []).find((p) => Number(p.amountPaise) === Number(payment.amount));
+      if (!matchedPlan || payment.currency !== 'INR') {
+        return jsonResponse(400, { ok: false, error: 'Captured payment amount does not match an active Pro plan.' });
+      }
+
+      const days = Number(proCfg.passDays) || 30;
+      const planLabel = `${days}-Day Pro Pass (${matchedPlan.id})`;
       const signingSecret = await getSigningSecret(env);
       const now = Math.floor(Date.now() / 1000);
-      const licenseExpiresAt = now + plan.days * 86400;
-      const licenseKey = await issueSignedLicenseKey(plan.label, licenseExpiresAt, signingSecret);
-      const session = await issueSessionToken(plan.label, licenseExpiresAt, signingSecret);
+      const licenseExpiresAt = now + days * 86400;
+      const licenseKey = await issueSignedLicenseKey(planLabel, licenseExpiresAt, signingSecret);
+      const session = await issueSessionToken(planLabel, licenseExpiresAt, signingSecret);
 
       return jsonResponse(200, {
         ok: true,
-        plan: plan.label,
+        plan: planLabel,
         license_key: licenseKey,
         license_expires_at: licenseExpiresAt,
         token: session.token,
