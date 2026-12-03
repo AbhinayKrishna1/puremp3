@@ -1,0 +1,187 @@
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+const config = JSON.parse(readFileSync('public/config/app-config.json', 'utf8'));
+const encoder = readFileSync('node_modules/lamejs/lame.min.js', 'utf8');
+const python = process.env.PYTHON || 'python3';
+const licenseEnv = {
+  ...process.env,
+  APP_DATA_DIR: process.env.PUREMP3_E2E_DATA_DIR,
+  APP_DB_PATH: path.join(process.env.PUREMP3_E2E_DATA_DIR, 'app.sqlite3'),
+};
+
+function wave() {
+  const rate = 44100;
+  const length = rate * 2;
+  const buffer = Buffer.alloc(44 + length * 2);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(buffer.length - 8, 4);
+  buffer.write('WAVEfmt ', 8);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(length * 2, 40);
+  for (let i = 0; i < length; i++) {
+    buffer.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 12000), 44 + i * 2);
+  }
+  return { name: 'tone.wav', mimeType: 'audio/wav', buffer };
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: encoder,
+  }));
+  page.on('pageerror', (error) => { throw error; });
+});
+
+test('modules initialize all tools, deep links, legal pages, and persistent theme', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#brand-title')).toHaveText(config.brand.name);
+  for (const tool of config.tools) {
+    await page.locator(`[data-open-tool="${tool.id}"]`).click();
+    await expect(page.locator('#ws-title')).toHaveText(tool.title);
+    await expect(page).toHaveURL(new RegExp(`${tool.slug}$`));
+    if (tool !== config.tools.at(-1)) await page.locator('#breadcrumb-home').click();
+  }
+  await page.reload();
+  await expect(page.locator('#ws-title')).toHaveText(config.tools.at(-1).title);
+  const oldTheme = await page.locator('html').getAttribute('data-theme');
+  await page.locator('#theme-toggle-btn').click();
+  await page.reload();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', oldTheme);
+  await page.goto('/privacy');
+  await expect(page.locator('#legal-modal-title')).toHaveText('Privacy Policy');
+});
+
+test('real encoder produces a downloadable, non-silent, decodable MP3', async ({ page }) => {
+  await page.goto('/mp4-video-to-mp3');
+  await page.locator('#file-input').setInputFiles(wave());
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:');
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#result-panel')).toBeVisible();
+  await expect(page.locator('#result-title-text')).toContainText('.mp3');
+  const decoded = await page.evaluate(async () => {
+    const { state } = await import('/js/state.js');
+    const blob = state.mainDownloadBlob;
+    const context = new AudioContext();
+    try {
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      const data = buffer.getChannelData(0);
+      return { duration: buffer.duration, peak: Math.max(...data.subarray(0, 10000)) };
+    } finally {
+      await context.close();
+    }
+  });
+  expect(decoded.duration).toBeGreaterThan(1.9);
+  expect(decoded.duration).toBeLessThan(2.2);
+  expect(decoded.peak).toBeGreaterThan(0.1);
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#download-main-btn').click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/\.mp3$/);
+  expect(readFileSync(await download.path()).subarray(0, 4).toString()).not.toBe('RIFF');
+});
+
+test('encoder loading failure shows an error and never offers a WAV download', async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', (route) => route.abort());
+  await page.goto('/mp4-video-to-mp3');
+  await page.locator('#file-input').setInputFiles(wave());
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:');
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#error-banner')).toContainText('MP3 encoding is unavailable');
+  await expect(page.locator('#result-panel')).toBeHidden();
+  await expect(page.locator('#progress-panel')).toBeHidden();
+  await expect(page.locator('#convert-action-btn')).toBeEnabled();
+});
+
+test('offline verification and demo activation fail closed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('audio_suite_pro_token', 'LOCAL-PRO-123'));
+  await page.route('**/api/pro/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('#error-banner')).toContainText('Unable to verify Pro access');
+  await expect(page.locator('#pro-header-btn')).not.toHaveClass(/pro-unlocked/);
+  await page.locator('#pro-header-btn').click();
+  await page.locator('#pro-key-input').fill('PUREMP3-PRO-DEMO');
+  await page.locator('#pro-activate-btn').click();
+  await expect(page.locator('#pro-feedback-msg')).toContainText('Unable to activate Pro');
+  await expect(page.locator('#pro-header-btn')).not.toHaveClass(/pro-unlocked/);
+  expect(await page.evaluate(() => localStorage.getItem('audio_suite_pro_token'))).toBeNull();
+});
+
+test('issued licenses unlock batch ZIPs and revocation blocks the next batch', async ({ page }) => {
+  const key = execFileSync(python, ['server.py', 'issue-license'], { env: licenseEnv, encoding: 'utf8' }).trim();
+  await page.goto('/mp4-video-to-mp3');
+  await page.locator('#pro-header-btn').click();
+  await page.locator('#pro-key-input').fill(key);
+  await page.locator('#pro-activate-btn').click();
+  await expect(page.locator('#pro-header-btn')).toHaveClass(/pro-unlocked/);
+  await expect(page.locator('#pro-modal')).toBeHidden();
+  const files = [wave(), { ...wave(), name: 'second.wav' }];
+  await page.locator('#file-input').setInputFiles(files);
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:');
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#result-title-text')).toContainText('.zip');
+  execFileSync(python, ['-c', 'import sys, server; assert server.revoke_license(sys.stdin.read().strip())'],
+    { env: licenseEnv, input: key });
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#pro-modal')).toBeVisible();
+  await expect(page.locator('#pro-header-btn')).not.toHaveClass(/pro-unlocked/);
+  await expect(page.locator('#result-panel')).toBeHidden();
+});
+
+test('Pro UI expires at the server token deadline', async ({ page }) => {
+  await page.route('**/api/pro/activate', (route) => route.fulfill({
+    json: { ok: true, token: 'test-only-token', plan: 'Test', expires_at: Math.floor(Date.now() / 1000) + 2 },
+  }));
+  await page.goto('/');
+  await page.locator('#pro-header-btn').click();
+  await page.locator('#pro-key-input').fill('test-only');
+  await page.locator('#pro-activate-btn').click();
+  await expect(page.locator('#pro-header-btn')).toHaveClass(/pro-unlocked/);
+  await expect(page.locator('#pro-header-btn')).not.toHaveClass(/pro-unlocked/, { timeout: 5000 });
+});
+
+test('contact failures are not reported as success and retry reaches the backend', async ({ page }) => {
+  await page.goto('/contact');
+  await page.locator('#c-name').fill('Browser Test');
+  await page.locator('#c-email').fill('test@example.com');
+  await page.locator('#c-msg').fill('Integration test feedback');
+  await page.route('**/api/contact', (route) => route.abort());
+  await page.locator('#contact-form button').click();
+  await expect(page.locator('#c-status')).toContainText('Message not sent');
+  await page.unroute('**/api/contact');
+  await page.locator('#contact-form button').click();
+  await expect(page.locator('#c-status')).toContainText('Your message has been received');
+});
+
+test('clip inputs and media names stay text across re-rendering', async ({ page }) => {
+  await page.goto('/multi-part-mp3-cutter');
+  const payload = '"><img src=x onerror=alert(1)>';
+  await page.locator('[data-clip-id="1"][data-field="start"]').fill(payload);
+  await page.locator('#add-clip-btn').click();
+  await expect(page.locator('#clip-list img')).toHaveCount(0);
+  await expect(page.locator('[data-clip-id="1"][data-field="start"]')).toHaveValue(payload);
+  await page.goto('/dance-song-mashup-maker');
+  await page.locator('#medley-file-input').setInputFiles({ ...wave(), name: `${payload}.wav` });
+  await expect(page.locator('#medley-list strong')).toHaveText(`${payload}.wav`);
+  await expect(page.locator('#medley-list img')).toHaveCount(0);
+});
+
+test('multi-clip separate output still produces a ZIP with individual MP3s', async ({ page }) => {
+  await page.goto('/multi-part-mp3-cutter');
+  await page.locator('#file-input').setInputFiles(wave());
+  await expect(page.locator('#loaded-meta')).toContainText('Duration:');
+  await page.locator('#multi-separate-btn').click();
+  await page.locator('#convert-action-btn').click();
+  await expect(page.locator('#result-title-text')).toContainText('.zip');
+  await expect(page.locator('[data-sep-idx]')).toHaveCount(2);
+});

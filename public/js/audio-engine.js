@@ -469,59 +469,18 @@
     return int16;
   }
 
-  function encodeWavFallback(audioBuffer) {
-    const numCh = Math.max(1, Math.min(2, audioBuffer.numberOfChannels));
-    const sr = audioBuffer.sampleRate;
-    const len = audioBuffer.length;
-    const bytesPerSample = 2;
-    const blockAlign = numCh * bytesPerSample;
-    const dataSize = len * blockAlign;
-    const arrayBuffer = new ArrayBuffer(44 + dataSize);
-    const view = new DataView(arrayBuffer);
-
-    const writeStr = (offset, str) => {
-      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    };
-
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + dataSize, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, numCh, true);
-    view.setUint32(24, sr, true);
-    view.setUint32(28, sr * blockAlign, true);
-    view.setUint16(32, blockAlign, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    view.setUint32(40, dataSize, true);
-
-    const ch0 = audioBuffer.getChannelData(0);
-    const ch1 = numCh > 1 ? audioBuffer.getChannelData(1) : ch0;
-    let offset = 44;
-    for (let i = 0; i < len; i++) {
-      const s0 = Math.max(-1, Math.min(1, ch0[i]));
-      view.setInt16(offset, s0 < 0 ? s0 * 0x8000 : s0 * 0x7fff, true);
-      offset += 2;
-      if (numCh > 1) {
-        const s1 = Math.max(-1, Math.min(1, ch1[i]));
-        view.setInt16(offset, s1 < 0 ? s1 * 0x8000 : s1 * 0x7fff, true);
-        offset += 2;
-      }
-    }
-    return {
-      blob: new Blob([arrayBuffer], { type: 'audio/wav' }),
-      ext: 'wav',
-    };
-  }
-
   async function encodeAudioToMp3(audioBuffer, kbps, forceMono = false, onProgress = null) {
     if (!global.lamejs || !global.lamejs.Mp3Encoder) {
-      if (onProgress) onProgress(100);
-      return encodeWavFallback(audioBuffer);
+      throw new Error('MP3 encoding is unavailable. Reload the page and check that the MP3 encoder can load. No output was created.');
     }
+    try {
+      return await encodeMp3(audioBuffer, kbps, forceMono, onProgress);
+    } catch (error) {
+      throw new Error(`MP3 encoding failed: ${error.message}. No output was created.`, { cause: error });
+    }
+  }
 
+  async function encodeMp3(audioBuffer, kbps, forceMono, onProgress) {
     const numChannels = forceMono ? 1 : Math.max(1, Math.min(2, audioBuffer.numberOfChannels));
     const sampleRate = audioBuffer.sampleRate;
     const bitrate = Number(kbps) || 192;
@@ -557,6 +516,7 @@
 
     const endBuf = encoder.flush();
     if (endBuf.length > 0) mp3Chunks.push(new Uint8Array(endBuf));
+    if (!mp3Chunks.length) throw new Error('The encoder returned no MP3 data');
     if (onProgress) onProgress(100);
 
     return {

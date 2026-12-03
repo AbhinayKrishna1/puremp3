@@ -1,0 +1,324 @@
+import { global, state, $ } from './state.js';
+import { revokeOldUrls, makeDownloadUrl, triggerBlobDownload } from './downloads.js';
+import { trackConversionStat, requireProAccess } from './backend.js';
+
+export function updateInspectorSummary() {
+  const tool = state.activeTool;
+  if (!tool) return;
+
+  let modeText = 'Full Track';
+  if (tool.id === 'medley') {
+    modeText = `${state.medleySongs.length} Song${state.medleySongs.length === 1 ? '' : 's'}`;
+  } else if (state.files.length > 1) {
+    modeText = `${state.files.length} Files (Batch)`;
+  } else if (state.trimMode === 'clips') {
+    modeText =
+      state.clips.length === 1
+        ? '1 Custom Clip'
+        : `${state.clips.length} Parts (${state.multiClipOutput === 'merge' ? 'Merged' : 'Separate'})`;
+  }
+  $('summary-mode-text').textContent = modeText;
+
+  if (tool.id === 'compress') {
+    $('summary-bitrate-text').textContent = `Auto (< ${state.compressTargetMB} MB)`;
+  } else {
+    $('summary-bitrate-text').textContent = `${state.bitrate} kbps MP3`;
+  }
+
+  const cta = $('convert-action-btn');
+  if (tool.id === 'medley') {
+    cta.textContent = `Merge ${Math.max(2, state.medleySongs.length)} Songs into Medley MP3 →`;
+  } else if (state.files.length > 1) {
+    cta.textContent = `Batch Convert ${state.files.length} Files to ZIP →`;
+  } else if (state.trimMode === 'clips' && state.clips.length > 1 && state.multiClipOutput === 'merge') {
+    cta.textContent = `Cut & Merge ${state.clips.length} Parts to MP3 →`;
+  } else if (state.trimMode === 'clips' && state.clips.length > 1 && state.multiClipOutput === 'separate') {
+    cta.textContent = `Export ${state.clips.length} Separate Clips →`;
+  } else {
+    cta.textContent = `Process & Export MP3 (${tool.id === 'compress' ? 'Auto' : `${state.bitrate}k`}) →`;
+  }
+}
+
+export function showError(msg) {
+  const el = $('error-banner');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+export function hideError() {
+  $('error-banner').classList.add('hidden');
+}
+
+export function setProgress(pct, label) {
+  $('progress-panel').classList.remove('hidden');
+  $('progress-pct-text').textContent = `${Math.round(pct)}%`;
+  $('progress-fill-bar').style.width = `${Math.min(100, Math.max(2, pct))}%`;
+  if (label) $('progress-status-text').textContent = label;
+}
+
+export function cleanBaseName(filename) {
+  return filename.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_\-\s()]/gu, '').trim() || 'audio';
+}
+
+export function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+export async function applyActiveToolDSP(buffer) {
+  const id = state.activeTool.id;
+  if (id === 'booster') return global.PureAudioEngine.applyVolumeBoost(buffer, state.volumeMultiplier);
+  if (id === 'silence') return await global.PureAudioEngine.removeDeadSilence(buffer, state.minSilenceSec);
+  if (id === 'mono') return global.PureAudioEngine.applyBothEarsMonoFix(buffer);
+  if (id === 'speed') {
+    return await global.PureAudioEngine.applySpeedAndReverb(buffer, state.playbackRate, state.reverbAmount);
+  }
+  if (id === 'looper') return await global.PureAudioEngine.loopAudioBuffer(buffer, state.loopCount);
+  return buffer;
+}
+
+export function computeTargetBitrate(durationSec) {
+  const configuredBitrates = ((state.config.audioDefaults && state.config.audioDefaults.bitrates) || [])
+    .map((b) => Number(b.kbps))
+    .sort((a, b) => b - a);
+
+  if (state.activeTool.id !== 'compress') {
+    return { kbps: Number(state.bitrate) || configuredBitrates[0] || 192, forceMono: false };
+  }
+
+  const maxBits = state.compressTargetMB * 8 * 1024 * 1024 * 0.92;
+  const rawKbps = Math.floor(maxBits / Math.max(1, durationSec) / 1000);
+  const candidateTiers = [...configuredBitrates, 96, 64, 48].sort((a, b) => b - a);
+  const chosen = candidateTiers.find((k) => k <= rawKbps) || candidateTiers[candidateTiers.length - 1];
+  return { kbps: chosen, forceMono: chosen <= 64 };
+}
+
+export async function runProcessingPipeline() {
+  hideError();
+  global.PureAudioEngine.stopPreview();
+  revokeOldUrls();
+  $('result-panel').classList.add('hidden');
+  $('separate-downloads-list').classList.add('hidden');
+
+  const startTimePerf = performance.now();
+  const btn = $('convert-action-btn');
+  btn.disabled = true;
+
+  try {
+    if (state.files.length > 1 && !(await requireProAccess())) return;
+    if (state.activeTool.id === 'medley') {
+      if (state.medleySongs.length < 2) {
+        throw new Error('Please add at least 2 songs to build your Dance / Sangeet Medley.');
+      }
+      setProgress(12, 'Slicing & matching loudness across medley songs...');
+      const slices = state.medleySongs.map((s) => {
+        const st = Math.max(0, Math.min(s.buffer.duration - 0.1, global.PureAudioEngine.parseTimestamp(s.start, 0)));
+        const en = Math.max(
+          st + 0.1,
+          Math.min(s.buffer.duration, global.PureAudioEngine.parseTimestamp(s.end, s.buffer.duration))
+        );
+        return global.PureAudioEngine.sliceAudioBuffer(s.buffer, st, en, 0.02);
+      });
+
+      const xfade = parseFloat($('medley-xfade-select').value) || 0;
+      const norm = $('medley-normalize-chk').checked;
+      const merged = await global.PureAudioEngine.mergeAudioBuffers(slices, xfade, norm);
+
+      setProgress(40, `Encoding ${state.bitrate} kbps Medley MP3...`);
+      const encoded = await global.PureAudioEngine.encodeAudioToMp3(merged, state.bitrate, false, (p) =>
+        setProgress(40 + p * 0.6, `Encoding Medley MP3 (${p}%)...`)
+      );
+
+      presentFinalResult({
+        blob: encoded.blob,
+        filename: `Medley_${state.medleySongs.length}Songs_${state.bitrate}kbps.${encoded.ext}`,
+        previewBlob: encoded.blob,
+        badge: `✓ ${state.medleySongs.length}-Song Medley Ready (${((performance.now() - startTimePerf) / 1000).toFixed(1)}s)`,
+        meta: `Duration: ${global.PureAudioEngine.formatDuration(merged.duration)} • ${global.PureAudioEngine.formatBytes(
+          encoded.blob.size
+        )} • ${state.bitrate} kbps`,
+      });
+      trackConversionStat('medley');
+      return;
+    }
+
+    if (!state.files.length || !state.decodedBuffer) {
+      throw new Error('Please select or drop an audio/video file first.');
+    }
+
+    if (state.files.length > 1) {
+      const namedOutputs = [];
+      for (let i = 0; i < state.files.length; i++) {
+        const f = state.files[i];
+        setProgress((i / state.files.length) * 90, `Batch converting (${i + 1}/${state.files.length}): ${f.name}...`);
+        const buf = i === 0 ? state.decodedBuffer : await global.PureAudioEngine.decodeMediaFile(f);
+        const processed = await applyActiveToolDSP(buf);
+        const { kbps, forceMono } = computeTargetBitrate(processed.duration);
+        const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono);
+        namedOutputs.push({
+          filename: `${cleanBaseName(f.name)}_${kbps}kbps.${enc.ext}`,
+          blob: enc.blob,
+        });
+      }
+      setProgress(95, 'Packing converted MP3s into ZIP archive...');
+      const zipBlob = await global.PureAudioEngine.createZipArchive(namedOutputs);
+      const brandSlug = ((state.config.brand && state.config.brand.name) || 'Batch').replace(/\s+/g, '');
+      presentFinalResult({
+        blob: zipBlob,
+        filename: `${brandSlug}_${namedOutputs.length}_Files.zip`,
+        previewBlob: namedOutputs[0].blob,
+        badge: `✓ Batch Converted ${namedOutputs.length} Files`,
+        meta: `ZIP Size: ${global.PureAudioEngine.formatBytes(zipBlob.size)} • Previewing Track #1 below`,
+        downloadLabel: `⬇ Download All (${namedOutputs.length} MP3s ZIP)`,
+      });
+      trackConversionStat(state.activeTool.id);
+      return;
+    }
+
+    const origDuration = state.decodedBuffer.duration;
+    const baseName = cleanBaseName(state.files[0].name);
+
+    if (state.trimMode === 'clips') {
+      const validClips = state.clips
+        .map((c, idx) => {
+          const s = Math.max(0, Math.min(origDuration, global.PureAudioEngine.parseTimestamp(c.start, 0)));
+          const e = Math.max(0, Math.min(origDuration, global.PureAudioEngine.parseTimestamp(c.end, origDuration)));
+          return { idx: idx + 1, rawStart: c.start, rawEnd: c.end, s, e };
+        })
+        .filter((c) => c.e > c.s + 0.05);
+
+      if (!validClips.length) {
+        throw new Error('Please enter valid timestamp ranges where End Time is greater than Start Time.');
+      }
+
+      if (validClips.length > 1 && state.multiClipOutput === 'separate') {
+        const separateFiles = [];
+        for (let i = 0; i < validClips.length; i++) {
+          const c = validClips[i];
+          setProgress((i / validClips.length) * 90, `Encoding Part #${c.idx} (${c.rawStart}–${c.rawEnd})...`);
+          let slice = global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, c.s, c.e, 0.02);
+          slice = await applyActiveToolDSP(slice);
+          const { kbps, forceMono } = computeTargetBitrate(slice.duration);
+          const enc = await global.PureAudioEngine.encodeAudioToMp3(slice, kbps, forceMono);
+          separateFiles.push({
+            label: `Part #${c.idx} (${global.PureAudioEngine.formatDuration(c.s)} – ${global.PureAudioEngine.formatDuration(c.e)})`,
+            filename: `${baseName}_part${c.idx}_${global.PureAudioEngine.formatDuration(c.s).replace(':', 'm')}-${global.PureAudioEngine.formatDuration(c.e).replace(':', 'm')}.${enc.ext}`,
+            blob: enc.blob,
+          });
+        }
+
+        const zipBlob = await global.PureAudioEngine.createZipArchive(separateFiles);
+        presentFinalResult({
+          blob: zipBlob,
+          filename: `${baseName}_${separateFiles.length}_clips.zip`,
+          previewBlob: separateFiles[0].blob,
+          badge: `✓ ${separateFiles.length} Separate Clips Ready`,
+          meta: `Download individual clips below or grab all ${separateFiles.length} in 1 ZIP`,
+          downloadLabel: `⬇ Download All ${separateFiles.length} Clips (.ZIP)`,
+          separateItems: separateFiles,
+        });
+        trackConversionStat(state.activeTool.id);
+        return;
+      }
+
+      setProgress(15, `Extracting ${validClips.length} selected timestamp part${validClips.length > 1 ? 's' : ''}...`);
+      const slices = validClips.map((c) => global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, c.s, c.e, 0.02));
+      const cfgFade = Number((state.config.audioDefaults && state.config.audioDefaults.clipTransitionFadeSec) || 0.35);
+      const xfadeSec = validClips.length > 1 && $('crossfade-clips-chk').checked ? cfgFade : 0.015;
+      let combined = await global.PureAudioEngine.mergeAudioBuffers(slices, xfadeSec, false);
+      combined = await applyActiveToolDSP(combined);
+
+      const { kbps, forceMono } = computeTargetBitrate(combined.duration);
+      const enc = await global.PureAudioEngine.encodeAudioToMp3(combined, kbps, forceMono, (p) =>
+        setProgress(25 + p * 0.75, `Encoding ${kbps} kbps MP3 (${p}%)...`)
+      );
+
+      const suffix = validClips.length > 1 ? `merged_${validClips.length}parts` : 'clip';
+      presentFinalResult({
+        blob: enc.blob,
+        filename: `${baseName}_${suffix}_${kbps}kbps.${enc.ext}`,
+        previewBlob: enc.blob,
+        badge: `✓ ${validClips.length > 1 ? `${validClips.length} Parts Cut & Merged` : 'Timestamp Clip Ready'} (${(
+          (performance.now() - startTimePerf) /
+          1000
+        ).toFixed(1)}s)`,
+        meta: `Final Length: ${global.PureAudioEngine.formatDuration(combined.duration)} • ${global.PureAudioEngine.formatBytes(
+          enc.blob.size
+        )} • ${kbps} kbps ${enc.ext.toUpperCase()}`,
+      });
+      trackConversionStat(state.activeTool.id);
+      return;
+    }
+
+    setProgress(15, `Processing audio with ${state.activeTool.shortName}...`);
+    const processed = await applyActiveToolDSP(state.decodedBuffer);
+    const { kbps, forceMono } = computeTargetBitrate(processed.duration);
+
+    const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono, (p) =>
+      setProgress(25 + p * 0.75, `Encoding ${kbps} kbps MP3 (${p}%)...`)
+    );
+
+    let extraNote = '';
+    if (state.activeTool.id === 'silence') {
+      const savedSec = Math.max(0, origDuration - processed.duration);
+      extraNote = ` • Saved ${global.PureAudioEngine.formatDuration(savedSec)} of silence!`;
+    }
+
+    presentFinalResult({
+      blob: enc.blob,
+      filename: `${baseName}_${kbps}kbps.${enc.ext}`,
+      previewBlob: enc.blob,
+      badge: `✓ Conversion Complete (${((performance.now() - startTimePerf) / 1000).toFixed(1)}s)`,
+      meta: `Length: ${global.PureAudioEngine.formatDuration(processed.duration)} • Size: ${global.PureAudioEngine.formatBytes(
+        enc.blob.size
+      )} • ${kbps} kbps ${enc.ext.toUpperCase()}${extraNote}`,
+    });
+    trackConversionStat(state.activeTool.id);
+  } catch (err) {
+    $('progress-panel').classList.add('hidden');
+    showError(err.message || 'An error occurred while processing audio.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+export function presentFinalResult({ blob, filename, previewBlob, badge, meta, downloadLabel, separateItems }) {
+  $('progress-panel').classList.add('hidden');
+  $('result-panel').classList.remove('hidden');
+
+  state.mainDownloadBlob = blob;
+  state.mainDownloadFilename = filename;
+
+  $('result-badge-text').textContent = badge;
+  $('result-title-text').textContent = filename;
+  $('result-meta-text').textContent = meta;
+  $('download-main-btn').textContent = downloadLabel || '⬇ Download MP3';
+  $('result-audio-player').src = makeDownloadUrl(previewBlob);
+
+  const sepBox = $('separate-downloads-list');
+  if (separateItems && separateItems.length) {
+    sepBox.classList.remove('hidden');
+    sepBox.innerHTML = separateItems
+      .map(
+        (item, i) => `
+        <div class="clip-row">
+          <div class="stack-xs">
+            <strong class="text-sm">${item.label}</strong>
+            <div class="text-xs text-muted">${item.filename} (${global.PureAudioEngine.formatBytes(item.blob.size)})</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" data-sep-idx="${i}">⬇ Download Clip</button>
+        </div>
+      `
+      )
+      .join('');
+    sepBox.querySelectorAll('[data-sep-idx]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const item = separateItems[Number(b.getAttribute('data-sep-idx'))];
+        if (item) triggerBlobDownload(item.blob, item.filename);
+      })
+    );
+  } else {
+    sepBox.classList.add('hidden');
+  }
+}

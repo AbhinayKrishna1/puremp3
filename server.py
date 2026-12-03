@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""
-Zero-Dependency Config-Driven Python Backend Server
-Reads all tool slugs, legal pages, branding, and Pro settings dynamically from
-public/config/app-config.json and environment variables (zero hardcoded routes or keys).
-"""
+"""Standard-library HTTP backend. Audio never leaves the browser."""
 
 from __future__ import annotations
 
@@ -11,381 +7,467 @@ import argparse
 import hashlib
 import hmac
 import json
+import logging
 import mimetypes
 import os
+import re
 import secrets
 import sqlite3
-import sys
 import time
-import uuid
+from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from threading import Lock
+from urllib.parse import unquote, urlsplit
+from xml.sax.saxutils import escape
 
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = Path(os.environ.get("APP_PUBLIC_DIR", str(BASE_DIR / "public"))).resolve()
-CONFIG_PATH = Path(os.environ.get("APP_CONFIG_PATH", str(PUBLIC_DIR / "config" / "app-config.json"))).resolve()
+CONFIG_PATH = Path(os.environ.get("APP_CONFIG_PATH", str(PUBLIC_DIR / "config/app-config.json"))).resolve()
 DATA_DIR = Path(os.environ.get("APP_DATA_DIR", str(BASE_DIR / "data"))).resolve()
 DB_PATH = Path(os.environ.get("APP_DB_PATH", str(DATA_DIR / "app.sqlite3"))).resolve()
 SECRET_FILE = DATA_DIR / ".hmac_secret"
 MAX_JSON_BYTES = int(os.environ.get("APP_MAX_JSON_BYTES", "65536"))
+if not 1 <= MAX_JSON_BYTES <= 1048576:
+    raise ValueError("APP_MAX_JSON_BYTES must be between 1 and 1048576")
+TOKEN_TTL = 3600
+KEY_PATTERN = re.compile(r"PM3-[A-F0-9]{64}")
+LOG = logging.getLogger("puremp3")
+
+
+class APIError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
 
 
 def load_app_config() -> dict:
-    if not CONFIG_PATH.is_file():
-        return {"brand": {"name": "Audio Studio"}, "tools": [], "legalPages": [], "monetization": {}}
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict):
+        raise ValueError("Application configuration must be an object")
+    return cfg
 
 
 def get_or_create_secret() -> str:
-    env_secret = os.environ.get("APP_HMAC_SECRET")
-    if env_secret:
-        return env_secret
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if SECRET_FILE.is_file():
-        return SECRET_FILE.read_text(encoding="utf-8").strip()
-    generated = secrets.token_hex(32)
+    secret = os.environ.get("APP_HMAC_SECRET")
+    if secret is None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            fd = os.open(SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            secret = SECRET_FILE.read_text(encoding="ascii").strip()
+        else:
+            secret = secrets.token_hex(32)
+            with os.fdopen(fd, "w", encoding="ascii") as handle:
+                handle.write(secret)
+    if len(secret) < 32:
+        raise ValueError("APP_HMAC_SECRET or persisted secret must contain at least 32 characters")
+    return secret
+
+
+@contextmanager
+def database():
+    conn = sqlite3.connect(DB_PATH, timeout=5)
     try:
-        SECRET_FILE.write_text(generated, encoding="utf-8")
-    except OSError:
-        pass
-    return generated
-
-
-def get_dynamic_routes(cfg: dict) -> dict[str, dict]:
-    """Builds route table dynamically from app-config.json tools & legalPages."""
-    routes: dict[str, dict] = {"/": {"id": "home", "priority": "1.0"}}
-    for tool in cfg.get("tools", []):
-        slug = "/" + str(tool.get("slug", "")).strip("/")
-        if slug != "/":
-            routes[slug] = {"id": tool.get("id", ""), "priority": "0.9"}
-    for page in cfg.get("legalPages", []):
-        slug = "/" + str(page.get("slug", "")).strip("/")
-        if slug != "/":
-            routes[slug] = {"id": page.get("id", ""), "priority": "0.5"}
-    return routes
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db(cfg: dict) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            """
+    if DATA_DIR.is_relative_to(PUBLIC_DIR) or DB_PATH.is_relative_to(PUBLIC_DIR):
+        raise ValueError("Data storage must be outside the public directory")
+    DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # Pre-create privately, including when the service uses a permissive umask.
+    fd = os.open(DB_PATH, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(fd)
+    DB_PATH.chmod(0o600)
+    with database() as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.executescript("""
             CREATE TABLE IF NOT EXISTS tool_stats (
                 tool_id TEXT PRIMARY KEY,
-                conversions INTEGER NOT NULL DEFAULT 0,
+                conversions INTEGER NOT NULL DEFAULT 0 CHECK(conversions >= 0),
                 updated_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS pro_licenses (
-                license_key TEXT PRIMARY KEY,
+            );
+            CREATE TABLE IF NOT EXISTS licenses (
+                key_hash TEXT PRIMARY KEY,
                 plan TEXT NOT NULL,
                 expires_at INTEGER NOT NULL,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
+                created_at INTEGER NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0, 1))
+            );
             CREATE TABLE IF NOT EXISTS contact_messages (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 email TEXT NOT NULL,
                 message TEXT NOT NULL,
                 created_at INTEGER NOT NULL
-            )
-            """
+            );
+        """)
+
+
+def license_hash(key: str) -> str:
+    return hashlib.sha256(key.encode("ascii")).hexdigest()
+
+
+def issue_license(plan: str, days: int) -> str:
+    if not plan.strip() or len(plan) > 120 or not 1 <= days <= 3650:
+        raise ValueError("Plan must be 1-120 characters and days between 1 and 3650")
+    key = "PM3-" + secrets.token_hex(32).upper()
+    now = int(time.time())
+    with database() as conn:
+        conn.execute(
+            "INSERT INTO licenses (key_hash, plan, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (license_hash(key), plan.strip(), now + days * 86400, now),
         )
-        pro_cfg = cfg.get("monetization", {}).get("pro", {})
-        demo_key = os.environ.get("APP_DEMO_PRO_KEY", str(pro_cfg.get("demoKey", ""))).strip().upper()
-        pass_days = int(pro_cfg.get("passDays", 30))
-        if demo_key:
-            now = int(time.time())
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO pro_licenses (license_key, plan, expires_at, created_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (demo_key, f"{pass_days}-Day Pro Pass", now + pass_days * 86400, now),
-            )
-        conn.commit()
+    return key
 
 
-def sign_token(license_key: str, expires_at: int) -> str:
-    secret = get_or_create_secret()
-    payload = f"{license_key}:{expires_at}"
-    sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+def revoke_license(key: str) -> bool:
+    if not KEY_PATTERN.fullmatch(key):
+        raise ValueError("Invalid license key format")
+    with database() as conn:
+        return conn.execute(
+            "UPDATE licenses SET revoked = 1 WHERE key_hash = ?", (license_hash(key),)
+        ).rowcount == 1
+
+
+def sign_token(key_hash: str, expires_at: int, secret: str) -> str:
+    payload = f"{key_hash}:{expires_at}"
+    sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
     return f"{payload}:{sig}"
 
 
-def verify_token(token: str) -> dict | None:
-    parts = token.split(":")
-    if len(parts) != 3:
+def verify_token(token: str, secret: str) -> dict | None:
+    if not re.fullmatch(r"[a-f0-9]{64}:[0-9]{1,12}:[a-f0-9]{64}", token):
         return None
-    license_key, exp_str, _ = parts
-    if not exp_str.isdigit():
-        return None
+    key_hash, exp_str, _ = token.split(":")
     expires_at = int(exp_str)
-    if expires_at < int(time.time()):
+    now = int(time.time())
+    if expires_at <= now or expires_at > now + TOKEN_TTL:
         return None
-    expected = sign_token(license_key, expires_at)
-    if not hmac.compare_digest(token, expected):
+    if not hmac.compare_digest(token, sign_token(key_hash, expires_at, secret)):
         return None
-    return {"license_key": license_key, "expires_at": expires_at}
+    with database() as conn:
+        row = conn.execute(
+            "SELECT plan, expires_at FROM licenses WHERE key_hash = ? AND revoked = 0",
+            (key_hash,),
+        ).fetchone()
+    if not row or row[1] <= now or expires_at > row[1]:
+        return None
+    return {"plan": row[0], "expires_at": expires_at}
+
+
+def get_dynamic_routes(cfg: dict) -> dict[str, dict]:
+    routes = {"/": {"id": "home", "priority": "1.0"}}
+    for collection, priority in (("tools", "0.9"), ("legalPages", "0.5")):
+        for item in cfg.get(collection, []):
+            slug = "/" + str(item.get("slug", "")).strip("/")
+            if slug != "/":
+                routes[slug] = {"id": item.get("id", ""), "priority": priority}
+    return routes
+
+
+class AudioHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, handler, base_url: str | None = None):
+        self.secret = get_or_create_secret()
+        self.config = load_app_config()
+        self.rate_lock = Lock()
+        self.rate_windows: OrderedDict = OrderedDict()
+        super().__init__(address, handler)
+        host, port = self.server_address[:2]
+        self.base_url = (base_url or f"http://{host}:{port}").rstrip("/")
+        parsed = urlsplit(self.base_url)
+        if (parsed.scheme not in ("http", "https") or not parsed.hostname
+                or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment):
+            self.server_close()
+            raise ValueError("APP_BASE_URL must be an HTTP(S) origin without a path")
+
+    def allow_request(self, address: str, category: str) -> bool:
+        limit = 10 if category == "license" else 60
+        key = (address, category)
+        now = time.monotonic()
+        with self.rate_lock:
+            start, count = self.rate_windows.pop(key, (now, 0))
+            if now - start >= 60:
+                start, count = now, 0
+            self.rate_windows[key] = (start, count + 1)
+            while len(self.rate_windows) > 4096:
+                self.rate_windows.popitem(last=False)
+            return count < limit
 
 
 class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
-    def version_string(self) -> str:
-        brand = load_app_config().get("brand", {}).get("name", "AudioSuite").replace(" ", "")
-        return f"{brand}/2.0"
+    server: AudioHTTPServer
+    server_version = "PureMP3"
+    sys_version = ""
+
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(10)
 
     def log_message(self, fmt: str, *args) -> None:
-        sys.stdout.write(f"[{datetime.now().strftime('%H:%M:%S')}] {fmt % args}\n")
+        # Do not log request targets, which may contain user-supplied secrets.
+        LOG.info("HTTP request from %s", self.client_address[0])
 
-    def _infer_base_url(self) -> str:
-        proto = self.headers.get("X-Forwarded-Proto")
-        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
-        if not proto:
-            proto = "http" if host.startswith(("127.", "localhost", "[::1]")) else "https"
-        return f"{proto}://{host}"
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        )
+        if self.server.base_url.startswith("https://"):
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+        super().end_headers()
 
-    def _send_json(self, status: int, data: dict) -> None:
-        body = json.dumps(data).encode("utf-8")
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _send_text(self, status: int, content: str, content_type: str = "text/plain; charset=utf-8") -> None:
-        body = content.encode("utf-8")
-        self.send_response(status)
+        if status in (429, 503):
+            self.send_header("Retry-After", "60" if status == 429 else "5")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store" if self.path.startswith("/api/") else "no-cache")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _send_json(self, status: int, data: dict) -> None:
+        self._send(status, json.dumps(data).encode(), "application/json; charset=utf-8")
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        self._send_json(code, {"error": HTTPStatus(code).phrase})
 
     def _read_json_body(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length <= 0 or length > MAX_JSON_BYTES:
-            return {}
+        if self.headers.get("Transfer-Encoding"):
+            raise APIError(400, "Transfer-Encoding is not supported")
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0]):
+            raise APIError(400, "One valid Content-Length header is required")
+        length = int(lengths[0])
+        if length > MAX_JSON_BYTES:
+            raise APIError(413, "Request body is too large")
+        if length == 0:
+            raise APIError(400, "A JSON object is required")
+        if self.headers.get_content_type() != "application/json":
+            raise APIError(415, "Content-Type must be application/json")
         raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise APIError(400, "Incomplete request body")
+
+        def object_pairs(pairs):
+            obj = {}
+            for key, value in pairs:
+                if key in obj:
+                    raise ValueError("Duplicate JSON field")
+                obj[key] = value
+            return obj
+
+        def reject_constant(value):
+            raise ValueError("Non-finite JSON number")
+
         try:
-            return json.loads(raw.decode("utf-8"))
-        except json.JSONDecodeError:
-            return {}
+            body = json.loads(raw.decode("utf-8"), object_pairs_hook=object_pairs,
+                              parse_constant=reject_constant)
+        except (ValueError, RecursionError) as exc:
+            raise APIError(400, "Malformed JSON") from exc
+        if not isinstance(body, dict):
+            raise APIError(400, "A JSON object is required")
+        return body
+
+    @staticmethod
+    def _field(body: dict, name: str, maximum: int) -> str:
+        value = body.get(name)
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= maximum:
+            raise APIError(400, f"{name} must be a nonempty string of at most {maximum} characters")
+        value = value.strip()
+        if any(ord(char) < 32 and char not in "\n\t" for char in value):
+            raise APIError(400, f"{name} contains invalid characters")
+        return value
 
     def do_GET(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-        cfg = load_app_config()
-        routes = get_dynamic_routes(cfg)
+        self._dispatch()
 
-        if path == "/api/health":
-            self._send_json(
-                HTTPStatus.OK,
-                {
-                    "status": "ok",
-                    "engine": "python-stdlib-sqlite",
-                    "zero_dependencies": True,
-                    "tool_count": len(cfg.get("tools", [])),
-                    "timestamp": int(time.time()),
-                },
-            )
-            return
-
-        if path == "/api/config":
-            self._send_json(HTTPStatus.OK, cfg)
-            return
-
-        if path == "/api/stats/summary":
-            with sqlite3.connect(DB_PATH) as conn:
-                rows = conn.execute("SELECT tool_id, conversions FROM tool_stats").fetchall()
-            by_tool = {r[0]: r[1] for r in rows}
-            self._send_json(
-                HTTPStatus.OK,
-                {
-                    "total_conversions": sum(by_tool.values()),
-                    "by_tool": by_tool,
-                },
-            )
-            return
-
-        if path == "/robots.txt":
-            base_url = self._infer_base_url()
-            self._send_text(HTTPStatus.OK, f"User-agent: *\nAllow: /\nSitemap: {base_url}/sitemap.xml\n")
-            return
-
-        if path == "/sitemap.xml":
-            base_url = self._infer_base_url()
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            urls_xml = [
-                f"  <url>\n    <loc>{base_url}{slug}</loc>\n    <lastmod>{today}</lastmod>\n    <priority>{meta['priority']}</priority>\n  </url>"
-                for slug, meta in routes.items()
-            ]
-            xml = (
-                '<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                + "\n".join(urls_xml)
-                + "\n</urlset>\n"
-            )
-            self._send_text(HTTPStatus.OK, xml, "application/xml; charset=utf-8")
-            return
-
-        if path in routes:
-            self._serve_file(PUBLIC_DIR / "index.html")
-            return
-
-        rel = path.lstrip("/")
-        candidate = (PUBLIC_DIR / rel).resolve()
-        if not str(candidate).startswith(str(PUBLIC_DIR)) or not candidate.is_file():
-            if "." not in Path(rel).name:
-                self._serve_file(PUBLIC_DIR / "index.html")
-                return
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
-            return
-
-        self._serve_file(candidate)
+    def do_HEAD(self) -> None:
+        self._dispatch()
 
     def do_POST(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/")
-        cfg = load_app_config()
+        self._dispatch()
 
-        if path == "/api/stats/track":
-            body = self._read_json_body()
-            valid_ids = {t.get("id") for t in cfg.get("tools", [])}
-            raw_id = str(body.get("tool_id", "")).strip()
-            tool_id = raw_id if raw_id in valid_ids else "general"
-            now = int(time.time())
-            with sqlite3.connect(DB_PATH) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO tool_stats (tool_id, conversions, updated_at)
-                    VALUES (?, 1, ?)
-                    ON CONFLICT(tool_id) DO UPDATE SET
-                        conversions = conversions + 1,
-                        updated_at = excluded.updated_at
-                    """,
-                    (tool_id, now),
-                )
-                total = conn.execute("SELECT COALESCE(SUM(conversions), 0) FROM tool_stats").fetchone()[0]
-                conn.commit()
-            self._send_json(HTTPStatus.OK, {"ok": True, "total_conversions": total})
-            return
+    def _dispatch(self) -> None:
+        try:
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or hosts[0].lower() != urlsplit(self.server.base_url).netloc.lower():
+                raise APIError(400, "Invalid Host header")
+            parsed = urlsplit(self.path)
+            if parsed.scheme or parsed.netloc:
+                raise APIError(400, "Only origin-form request targets are supported")
+            path = unquote(parsed.path, errors="strict").rstrip("/") or "/"
+            if self.command == "POST":
+                origin = self.headers.get("Origin")
+                if origin is not None and origin != self.server.base_url:
+                    raise APIError(403, "Cross-origin requests are not allowed")
+                if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    raise APIError(403, "Cross-site requests are not allowed")
+                category = "license" if path.startswith("/api/pro/") else "write"
+                if not self.server.allow_request(self.client_address[0], category):
+                    raise APIError(429, "Too many requests; retry in one minute")
+                self._post(path, self.server.config, self._read_json_body())
+            else:
+                self._get(path, self.server.config)
+        except APIError as exc:
+            self.close_connection = True
+            self._send_json(exc.status, {"ok": False, "error": str(exc)})
+        except (UnicodeError, ValueError):
+            self.close_connection = True
+            self._send_json(400, {"error": "Invalid request"})
+        except sqlite3.Error:
+            LOG.exception("Database operation failed")
+            self._send_json(503, {"error": "Database temporarily unavailable"})
+        except TimeoutError:
+            self.close_connection = True
+            self._send_json(408, {"error": "Request timed out"})
+        except (BrokenPipeError, ConnectionResetError):
+            LOG.warning("Client disconnected before the response completed")
+            self.close_connection = True
+        except OSError:
+            LOG.exception("Request I/O failed")
+            self.close_connection = True
+            self._send_json(500, {"error": "Request could not be completed"})
 
-        if path == "/api/pro/activate":
-            body = self._read_json_body()
-            key = str(body.get("license_key", "")).strip().upper()
-            if not key:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Please enter a Pro key."})
-                return
-
-            now = int(time.time())
-            with sqlite3.connect(DB_PATH) as conn:
-                row = conn.execute(
-                    "SELECT plan, expires_at FROM pro_licenses WHERE license_key = ?",
-                    (key,),
-                ).fetchone()
-
-            if not row or row[1] < now:
-                demo_hint = cfg.get("monetization", {}).get("pro", {}).get("demoKey", "")
-                hint_suffix = f" (Demo key: {demo_hint})" if demo_hint else ""
-                self._send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"ok": False, "error": f"Invalid or expired Pro key.{hint_suffix}"},
-                )
-                return
-
-            plan, expires_at = row
-            self._send_json(
-                HTTPStatus.OK,
-                {
-                    "ok": True,
-                    "plan": plan,
-                    "expires_at": expires_at,
-                    "token": sign_token(key, expires_at),
-                },
+    def _get(self, path: str, cfg: dict) -> None:
+        routes = get_dynamic_routes(cfg)
+        if path == "/api/health":
+            with database() as conn:
+                conn.execute("SELECT COUNT(*) FROM licenses").fetchone()
+            self._send_json(200, {"status": "ok", "tool_count": len(cfg.get("tools", []))})
+        elif path == "/api/config":
+            self._send_json(200, cfg)
+        elif path == "/api/stats/summary":
+            with database() as conn:
+                by_tool = dict(conn.execute("SELECT tool_id, conversions FROM tool_stats").fetchall())
+            self._send_json(200, {"total_conversions": sum(by_tool.values()), "by_tool": by_tool})
+        elif path == "/robots.txt":
+            self._send(200, f"User-agent: *\nAllow: /\nSitemap: {self.server.base_url}/sitemap.xml\n".encode(),
+                       "text/plain; charset=utf-8")
+        elif path == "/sitemap.xml":
+            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            urls = "".join(
+                f"<url><loc>{escape(self.server.base_url + slug)}</loc><lastmod>{today}</lastmod>"
+                f"<priority>{meta['priority']}</priority></url>" for slug, meta in routes.items()
             )
-            return
+            self._send(200, ('<?xml version="1.0" encoding="UTF-8"?>'
+                            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                            + urls + "</urlset>").encode(), "application/xml; charset=utf-8")
+        elif path.startswith("/api/"):
+            raise APIError(404, "API endpoint not found")
+        else:
+            if "\\" in path or "\x00" in path or any(p.startswith(".") for p in path.split("/") if p):
+                raise APIError(404, "File not found")
+            candidate = (PUBLIC_DIR / ("index.html" if path in routes else path.lstrip("/"))).resolve()
+            if not candidate.is_relative_to(PUBLIC_DIR):
+                raise APIError(404, "File not found")
+            if not candidate.is_file():
+                raise APIError(404, "File not found")
+            mime = mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
+            if candidate.suffix == ".js":
+                mime = "application/javascript"
+            self._send(200, candidate.read_bytes(), mime)
 
-        if path == "/api/pro/verify":
-            body = self._read_json_body()
-            token = str(body.get("token", "")).strip()
-            verified = verify_token(token)
-            self._send_json(HTTPStatus.OK, {"valid": bool(verified), **(verified or {})})
-            return
-
-        if path == "/api/contact":
-            body = self._read_json_body()
-            name = str(body.get("name", "")).strip()[:120]
-            email = str(body.get("email", "")).strip()[:160]
-            message = str(body.get("message", "")).strip()[:4000]
-            if not name or not email or not message:
-                self._send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"ok": False, "error": "Please fill in your name, email, and message."},
+    def _post(self, path: str, cfg: dict, body: dict) -> None:
+        now = int(time.time())
+        if path == "/api/stats/track":
+            tool_id = self._field(body, "tool_id", 80)
+            if tool_id not in {tool["id"] for tool in cfg.get("tools", [])}:
+                raise APIError(400, "Unknown tool_id")
+            with database() as conn:
+                conn.execute(
+                    """INSERT INTO tool_stats (tool_id, conversions, updated_at) VALUES (?, 1, ?)
+                    ON CONFLICT(tool_id) DO UPDATE SET conversions = conversions + 1,
+                    updated_at = excluded.updated_at""", (tool_id, now),
                 )
-                return
-            with sqlite3.connect(DB_PATH) as conn:
+                total = conn.execute("SELECT SUM(conversions) FROM tool_stats").fetchone()[0]
+            self._send_json(200, {"ok": True, "total_conversions": total})
+        elif path == "/api/pro/activate":
+            key = self._field(body, "license_key", 68).upper()
+            if not KEY_PATTERN.fullmatch(key):
+                raise APIError(400, "Invalid or expired Pro key")
+            key_hash = license_hash(key)
+            with database() as conn:
+                row = conn.execute(
+                    "SELECT plan, expires_at FROM licenses WHERE key_hash = ? AND revoked = 0",
+                    (key_hash,),
+                ).fetchone()
+            if not row or row[1] <= now:
+                raise APIError(400, "Invalid or expired Pro key")
+            expires_at = min(row[1], now + TOKEN_TTL)
+            self._send_json(200, {"ok": True, "plan": row[0], "expires_at": expires_at,
+                                  "token": sign_token(key_hash, expires_at, self.server.secret)})
+        elif path == "/api/pro/verify":
+            token = self._field(body, "token", 256)
+            verified = verify_token(token, self.server.secret)
+            self._send_json(200, {"valid": bool(verified), **(verified or {})})
+        elif path == "/api/contact":
+            name = self._field(body, "name", 120)
+            email = self._field(body, "email", 160)
+            message = self._field(body, "message", 4000)
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                raise APIError(400, "A valid email address is required")
+            with database() as conn:
                 conn.execute(
                     "INSERT INTO contact_messages (id, name, email, message, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (uuid.uuid4().hex[:12], name, email, message, int(time.time())),
+                    (secrets.token_hex(16), name, email, message, now),
                 )
-                conn.commit()
-            self._send_json(HTTPStatus.OK, {"ok": True, "message": "Thank you! Your message has been received."})
-            return
-
-        self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found"})
-
-    def _serve_file(self, file_path: Path) -> None:
-        if not file_path.exists():
-            self._send_text(HTTPStatus.NOT_FOUND, "Not found")
-            return
-        mime, _ = mimetypes.guess_type(str(file_path))
-        if file_path.suffix == ".js":
-            mime = "application/javascript; charset=utf-8"
-        elif file_path.suffix == ".css":
-            mime = "text/css; charset=utf-8"
-        elif file_path.suffix == ".json":
-            mime = "application/json; charset=utf-8"
-        elif file_path.suffix == ".html":
-            mime = "text/html; charset=utf-8"
-        data = file_path.read_bytes()
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", mime or "application/octet-stream")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+            self._send_json(200, {"ok": True, "message": "Thank you! Your message has been received."})
+        else:
+            raise APIError(404, "API endpoint not found")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Dynamic Audio Suite Server")
-    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"), help="Bind host")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")), help="Bind port (0 for auto)")
+    parser = argparse.ArgumentParser(description="PureMP3 backend and local license administration")
+    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
+    sub = parser.add_subparsers(dest="action")
+    issue = sub.add_parser("issue-license")
+    issue.add_argument("--plan", default="30-Day Pro Pass")
+    issue.add_argument("--days", type=int, default=30)
+    sub.add_parser("revoke-license")
     args = parser.parse_args()
-
+    logging.basicConfig(level=logging.INFO)
     cfg = load_app_config()
     init_db(cfg)
-    server = ThreadingHTTPServer((args.host, args.port), DynamicAudioSuiteHandler)
-    actual_host, actual_port = server.server_address
-    brand_name = cfg.get("brand", {}).get("name", "Audio Studio")
-    demo_key = cfg.get("monetization", {}).get("pro", {}).get("demoKey", "")
-
-    print(f"\n  {brand_name} running at: http://{actual_host}:{actual_port}")
-    print(f"  Loaded {len(cfg.get('tools', []))} dynamic tools from: {CONFIG_PATH.name}")
-    if demo_key:
-        print(f"  Configured Demo Pro Key: {demo_key}\n")
+    if args.action == "issue-license":
+        print(issue_license(args.plan, args.days))
+        return
+    if args.action == "revoke-license":
+        from getpass import getpass
+        key = getpass("License key to revoke: ").strip().upper()
+        if not revoke_license(key):
+            parser.exit(1, "License not found\n")
+        print("License revoked")
+        return
+    server = AudioHTTPServer((args.host, args.port), DynamicAudioSuiteHandler,
+                             os.environ.get("APP_BASE_URL"))
+    LOG.info("PureMP3 listening at %s", server.base_url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down server...")
+        LOG.info("Shutting down")
+    finally:
         server.server_close()
 
 
