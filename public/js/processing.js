@@ -111,6 +111,15 @@ export async function runProcessingPipeline() {
       if (state.medleySongs.length < 2) {
         throw new Error('Please add at least 2 songs to build your Dance / Sangeet Medley.');
       }
+      const freeMax = Number(state.config?.monetization?.pro?.freeMedleyMaxSongs || 2);
+      if (
+        state.medleySongs.length > freeMax &&
+        !(await requireProAccess(
+          `Extended Medley mode (${freeMax + 1}+ songs) is part of Pro Pass. Free mode includes up to ${freeMax} songs.`
+        ))
+      ) {
+        return;
+      }
       setProgress(12, 'Slicing & matching loudness across medley songs...');
       const slices = state.medleySongs.map((s) => {
         const st = Math.max(0, Math.min(s.buffer.duration - 0.1, global.PureAudioEngine.parseTimestamp(s.start, 0)));

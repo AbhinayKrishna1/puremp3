@@ -14,6 +14,7 @@
       "badgeLabel": "Pro Pass",
       "activeLabel": "Pro Active",
       "passDays": 30,
+      "freeMedleyMaxSongs": 2,
       "plans": [
         {
           "id": "india",
@@ -27,8 +28,8 @@
         {
           "id": "global",
           "region": "Global (Card / Apple Pay)",
-          "priceDisplay": "₹425",
-          "amountPaise": 42500,
+          "priceDisplay": "₹499",
+          "amountPaise": 49900,
           "subtext": "Pass • Instant Key",
           "checkoutUrl": "",
           "featured": false
@@ -36,8 +37,8 @@
       ],
       "perks": [
         "Batch Processing: Convert multiple voice notes or videos simultaneously into one ZIP archive",
-        "Extended Medley Sequences: Combine full multi-track performance and Sangeet arrangements",
-        "Distraction-Free Studio: Removes all display advertising units across every workspace"
+        "Extended Medley Sequences: Mix 3+ songs into full Sangeet & stage mashups (up to 2 songs free)",
+        "Distraction-Free Studio: Removes all display advertising and upgrade prompts across every workspace"
       ]
     },
     "adsense": {

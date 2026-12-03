@@ -110,12 +110,13 @@ export function hydrateStaticShell() {
   $('pro-key-label').textContent = 'Already have a Pro Key? Enter to activate';
   $('pro-key-input').placeholder = 'ASL1-... or PM3-...';
 
-  renderAdSlots();
+  $('inprogress-ad-slot').classList.add('hidden');
+  $('leaderboard-ad-slot').classList.add('hidden');
 
   // Partner / Workflow Card
   const aff = monetization.affiliate || {};
   const partnerEl = $('partner-card-slot');
-  if (aff.enabled) {
+  if (aff.enabled && !state.isPro) {
     partnerEl.classList.remove('hidden');
     partnerEl.innerHTML = `
       <div class="stack-xs">
@@ -293,14 +294,22 @@ export function renderBitrateCards() {
 }
 
 export function renderAdSlots() {
-  const ads = (state.config.monetization && state.config.monetization.adsense) || {};
+  const monetization = state.config.monetization || {};
+  const ads = monetization.adsense || {};
+  const aff = monetization.affiliate || {};
   const inProg = $('inprogress-ad-slot');
   const leader = $('leaderboard-ad-slot');
+  const partnerEl = $('partner-card-slot');
 
   if (state.isPro) {
     inProg.classList.add('hidden');
     leader.classList.add('hidden');
+    if (partnerEl) partnerEl.classList.add('hidden');
     return;
+  }
+
+  if (partnerEl) {
+    partnerEl.classList.toggle('hidden', !aff.enabled);
   }
 
   if (ads.enabled && ads.clientId) {
