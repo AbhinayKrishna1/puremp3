@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#9b80ff"/>
-      <stop offset=".55" stop-color="#6548d7"/>
-      <stop offset="1" stop-color="#40339c"/>
+    <linearGradient id="background" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8b72ff"/>
+      <stop offset=".55" stop-color="#5738ce"/>
+      <stop offset="1" stop-color="#292369"/>
     </linearGradient>
-    <linearGradient id="sound" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#fff"/>
-      <stop offset="1" stop-color="#bffaf0"/>
+    <linearGradient id="slice" x1="22" y1="48" x2="42" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#74f2d5"/>
+      <stop offset="1" stop-color="#d5fff5"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="19" fill="url(#background)"/>
-  <circle cx="54" cy="10" r="20" fill="#fff" opacity=".08"/>
-  <circle cx="9" cy="61" r="22" fill="#4de1c6" opacity=".12"/>
-  <g fill="none" stroke="url(#sound)" stroke-linecap="round" stroke-width="4">
-    <path d="M17 28v8M24 21v22M31 25v14"/>
+  <rect width="64" height="64" rx="17" fill="url(#background)"/>
+  <path d="M10 15C17 8 28 5 41 6" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2" stroke-linecap="round"/>
+  <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round">
+    <path d="M17 29v6M23 24v16M29 19v26M35 23v18M41 26v12M47 29v6"/>
   </g>
-  <path d="M39 22.8a2 2 0 0 1 3-.1l9.1 7.7a2 2 0 0 1 0 3.1L42 41.3a2 2 0 0 1-3.3-1.5V24.2c0-.5.1-1 .3-1.4Z" fill="url(#sound)"/>
+  <path d="M22 48 42 16" fill="none" stroke="#382582" stroke-width="7" stroke-linecap="round"/>
+  <path d="M22 48 42 16" fill="none" stroke="url(#slice)" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
