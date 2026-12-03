@@ -39,8 +39,8 @@
       ]
     },
     "adsense": {
-      "enabled": false,
-      "clientId": "",
+      "enabled": true,
+      "clientId": "ca-pub-5964832942219527",
       "inProgressSlotId": "",
       "leaderboardSlotId": "",
       "placeholderInProgress": "Your audio is being encoded locally inside your browser — zero bytes uploaded to any cloud server.",
