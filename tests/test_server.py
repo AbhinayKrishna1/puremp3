@@ -76,6 +76,7 @@ class ServerTests(unittest.TestCase):
                 self.assertIn("'wasm-unsafe-eval'", headers["Content-Security-Policy"])
                 self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"])
                 self.assertEqual(headers["X-Frame-Options"], "DENY")
+                self.assertEqual(headers["Server"].strip(), "AudioSliceLab")
                 self.assertNotIn("Python", headers["Server"])
         self.assertIn("javascript", self.request("/js/app.js")[1]["Content-Type"])
 

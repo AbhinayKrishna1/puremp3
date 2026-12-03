@@ -45,10 +45,13 @@ test.beforeEach(async ({ page }) => {
 
 test('modules initialize all tools, deep links, legal pages, and persistent theme', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#brand-title')).toHaveText(config.brand.name);
+  await expect(page.locator('#brand-title')).toHaveText('Audio Slice Lab');
+  await expect(page.locator('#footer-copy')).toContainText('Audio Slice Lab');
+  await expect(page).toHaveTitle(/^Audio Slice Lab — /);
   for (const tool of config.tools) {
     await page.locator(`[data-open-tool="${tool.id}"]`).click();
     await expect(page.locator('#ws-title')).toHaveText(tool.title);
+    await expect(page).toHaveTitle(`${tool.title} — Audio Slice Lab`);
     await expect(page).toHaveURL(new RegExp(`${tool.slug}$`));
     if (tool !== config.tools.at(-1)) await page.locator('#breadcrumb-home').click();
   }
@@ -60,6 +63,34 @@ test('modules initialize all tools, deep links, legal pages, and persistent them
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', oldTheme);
   await page.goto('/privacy');
   await expect(page.locator('#legal-modal-title')).toHaveText('Privacy Policy');
+});
+
+test('homepage guide remains readable on desktop and mobile and follows home navigation', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.locator('#brand-title')).toHaveText(config.brand.name);
+    const guide = page.locator('.home-guide');
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole('heading', { name: 'How it works' })).toBeVisible();
+    await expect(guide.getByRole('heading', { name: 'Supported formats' })).toBeVisible();
+    await expect(guide.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible();
+    await expect(guide.locator('.guide-steps li')).toHaveCount(3);
+    await expect(guide.locator('.guide-faq')).toHaveCount(6);
+    const words = (await guide.innerText()).trim().split(/\s+/).length;
+    expect(words).toBeGreaterThanOrEqual(450);
+    expect(words).toBeLessThanOrEqual(550);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await page.locator('#category-filter').getByRole('button', { name: 'Convert', exact: true }).click();
+    await expect(guide).toBeVisible();
+    await page.locator('#theme-toggle-btn').click();
+    await expect(guide).toBeVisible();
+    await page.locator('[data-open-tool="mp4"]').click();
+    await expect(guide).toBeHidden();
+    await page.locator('#breadcrumb-home').click();
+    await expect(guide).toBeVisible();
+  }
 });
 
 test('real encoder produces a downloadable, non-silent, decodable MP3', async ({ page }) => {

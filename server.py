@@ -246,7 +246,7 @@ class AudioHTTPServer(ThreadingHTTPServer):
 
 class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
     server: AudioHTTPServer
-    server_version = "PureMP3"
+    server_version = "AudioSliceLab"
     sys_version = ""
 
     def setup(self) -> None:
@@ -479,7 +479,7 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="PureMP3 backend and local license administration")
+    parser = argparse.ArgumentParser(description="Audio Slice Lab backend and local license administration")
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     sub = parser.add_subparsers(dest="action")
@@ -507,7 +507,7 @@ def main() -> None:
     cleanup_thread = Thread(target=run_daily_cleanup, args=(cleanup_stop,),
                             name="daily-database-cleanup", daemon=True)
     cleanup_thread.start()
-    LOG.info("PureMP3 listening at %s", server.base_url)
+    LOG.info("Audio Slice Lab listening at %s", server.base_url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

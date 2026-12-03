@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Audio Studio</title>
+  <title>Audio Slice Lab</title>
   <meta id="meta-description" name="description" content="Private in-browser audio converter, multi-timestamp cutter, and medley studio." />
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
   <link rel="stylesheet" href="/css/styles.css" />
@@ -63,6 +63,85 @@
 
           <div id="category-filter" class="category-filter"></div>
           <div id="tools-bento-grid" class="tools-bento-grid"></div>
+
+          <article class="home-guide" aria-labelledby="guide-title">
+            <header class="guide-header">
+              <span class="guide-kicker">A simple guide to better audio</span>
+              <h2 id="guide-title">From recording to ready-to-share MP3</h2>
+              <p>Prepare a voice note, a class recording, or music for a performance with the tool that matches your task. Your original file stays untouched.</p>
+            </header>
+
+            <section class="guide-section" aria-labelledby="how-it-works-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">The basics</span>
+                <h2 id="how-it-works-title">How it works</h2>
+                <p>Three straightforward steps, with your audio processed on your own device.</p>
+              </div>
+              <ol class="guide-steps">
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">01</span>
+                  <h3>Choose a tool and file</h3>
+                  <p>Pick a tool above, then browse for or drop in an audio or video file. For a medley, add your songs. The app reads your selection in your browser rather than uploading it for processing.</p>
+                </li>
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">02</span>
+                  <h3>Make your edits</h3>
+                  <p>Choose the full track or enter start and end times. Depending on the tool, preview a selection, adjust volume, remove long pauses, change speed, or blend tracks with a crossfade.</p>
+                </li>
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">03</span>
+                  <h3>Export and listen</h3>
+                  <p>Select a bitrate and process the audio. Listen before downloading your MP3. Separate clips and batch conversions can be collected in a ZIP file; keep your original until you are happy with the result.</p>
+                </li>
+              </ol>
+            </section>
+
+            <section class="guide-section guide-formats" aria-labelledby="formats-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">Before you begin</span>
+                <h2 id="formats-title">Supported formats</h2>
+                <p>Common audio files include MP3, WAV, M4A, AAC, FLAC, OGG, and Opus voice notes. You can also select video containers such as MP4, MOV, and WebM to extract an audio track.</p>
+              </div>
+              <div class="guide-formats-note">
+                <h3>A note about compatibility</h3>
+                <p>A file extension does not guarantee decoding. Support depends on the audio codec, your browser, and the optional browser-based decoder. Files with no audio, unsupported codecs, or damaged data may fail. Large videos can take longer and need more device memory.</p>
+              </div>
+            </section>
+
+            <section class="guide-section" aria-labelledby="faq-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">Good to know</span>
+                <h2 id="faq-title">Frequently asked questions</h2>
+                <p>Quick answers to help you choose the right settings and work with confidence.</p>
+              </div>
+              <div class="guide-faq-grid">
+                <section class="guide-faq">
+                  <h3>Are my audio files uploaded?</h3>
+                  <p>No. Audio decoding, editing, and encoding happen in your browser; the app does not upload your selected media for processing. The site may still request application files and send usage counters. Contact messages and license checks use the backend when available.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Can I convert a video to MP3?</h3>
+                  <p>Yes. Choose the video-to-MP3 tool and select a video containing an audio track. The app extracts the audio, not the picture. If the file cannot be decoded, try another supported file or browser; a MOV extension alone does not ensure compatibility.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>How do I cut or join parts of a recording?</h3>
+                  <p>Open Cut and Join Audio, add timestamp ranges, and preview the parts you need. Merge ranges into one track or export separate clips. Check that each end time is after its start time.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Which MP3 bitrate should I choose?</h3>
+                  <p>Start with 192 kbps for a balance of size and quality. A lower bitrate such as 128 kbps creates a smaller file, while 320 kbps uses more storage. A higher setting cannot restore detail missing from a low-quality original.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Why is a file taking a long time?</h3>
+                  <p>Processing speed depends on file duration, format, device memory, and browser performance. Large videos may require an extra browser decoder. Keep the page open while it works; if processing fails, try a shorter file or free up memory and retry.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Do I need an account or a Pro pass?</h3>
+                  <p>You can use the basic single-file tools without an account. Batch conversion is a Pro feature and requires a valid server-verified license. Availability of licensing and contact features depends on the site operator running the backend.</p>
+                </section>
+              </div>
+            </section>
+          </article>
         </section>
 
         <!-- VIEW 2: DYNAMIC FOCUSED STUDIO WORKSPACE -->
