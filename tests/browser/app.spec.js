@@ -46,6 +46,9 @@ test.beforeEach(async ({ page }) => {
 test('modules initialize all tools, deep links, legal pages, and persistent theme', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#brand-title')).toHaveText('Audio Slice Lab');
+  await expect(page.locator('#brand-mark img')).toHaveAttribute('src', '/images/logo.svg');
+  await expect.poll(() => page.locator('#brand-mark img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('#brand-favicon')).toHaveAttribute('href', '/images/logo.svg');
   await expect(page.locator('#footer-copy')).toContainText('Audio Slice Lab');
   await expect(page).toHaveTitle(/^Audio Slice Lab — /);
   for (const tool of config.tools) {
