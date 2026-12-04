@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg.mjs",
-    "build:cloudflare": "node scripts/prepare-ffmpeg.mjs --cloudflare",
+    "prerender:seo": "node scripts/prerender-seo.mjs",
+    "build:cloudflare": "node scripts/prepare-ffmpeg.mjs --cloudflare && node scripts/prerender-seo.mjs",
     "test": "node --test tests/js/*.test.js",
     "test:browser": "playwright test"
   },

@@ -1,12 +1,14 @@
 {
   "brand": {
     "name": "Audio Slice Lab",
+    "siteUrl": "https://audioslicelab.com",
     "mark": "ASL",
     "logo": "/images/logo.svg",
     "tagline": "Client-Side Audio Engineering & Conversion Suite",
     "heroEyebrow": "Zero Cloud Uploads • 24-Bit Local WebAudio DSP",
     "heroHeading": "Browser-based audio conversion, multi-clip editing, and mastering.",
     "heroLead": "Extract MP3s from video and WhatsApp voice notes, cut and join multiple timestamp ranges in one pass, build balanced dance medleys, and clean spoken recordings locally on your hardware.",
+    "metaDescription": "Convert WhatsApp .opus voice notes and MP4 videos to MP3, cut and merge multiple audio timestamps at once, build Sangeet dance medleys, and boost quiet recordings privately in your browser.",
     "footerNote": "Local-first browser audio engineering suite."
   },
   "monetization": {
@@ -179,10 +181,49 @@
       "shortName": "Cut & Join Audio",
       "badge": "Multi-Range",
       "popular": true,
-      "title": "Cut and Join Audio",
+      "title": "Cut and Join Multiple Audio Parts Online",
       "subtitle": "Select multiple start and end timestamps from a single recording—merge them seamlessly into one MP3 or export separate clips.",
+      "metaDescription": "Free online multi-part MP3 cutter and joiner. Trim multiple start and end timestamps from one audio or video file and merge into 1 MP3 or download separate clips.",
       "formats": "MP3, MP4, MOV, OPUS, M4A, WAV",
-      "defaultClipsMode": "clips"
+      "defaultClipsMode": "clips",
+      "seoGuide": {
+        "kicker": "Multi-Range Audio Trimmer",
+        "heading": "How to Cut Multiple Parts of an Audio File in One Pass",
+        "intro": "Standard online MP3 cutters force you to trim one clip at a time, download each piece, and re-upload them into a separate audio joiner. This multi-timestamp trimmer lets you mark multiple start and end ranges on a single recording and stitch them together—or export individual MP3 clips—locally in your browser.",
+        "steps": [
+          {
+            "title": "Load your audio or video recording",
+            "text": "Drop an MP3, WAV, M4A, WhatsApp .opus voice note, or MP4/MOV video. Your file decodes directly in browser RAM with zero server upload."
+          },
+          {
+            "title": "Add multiple start and end timestamps",
+            "text": "Enter exact mm:ss ranges (for example 0:30 to 1:15 and 2:10 to 3:05), preview each clip independently, and add as many segments as you need."
+          },
+          {
+            "title": "Merge into 1 MP3 or save separate clips",
+            "text": "Choose smooth crossfaded merging for one continuous highlight reel, or export every timestamp range as separate numbered MP3s in a single ZIP."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "How do I cut out the middle section of an MP3 file?",
+            "a": "Add two timestamp ranges: Clip #1 from 0:00 to where the unwanted section begins, and Clip #2 from where you want audio to resume until the end. Keep Merge Parts into 1 Single MP3 selected and export."
+          },
+          {
+            "q": "Can I extract multiple audio clips from a long lecture or podcast?",
+            "a": "Yes. Switch output mode to Save as Separate MP3 Clips to download each timestamp range individually or bundled into one ZIP archive."
+          },
+          {
+            "q": "Will there be a harsh click where two cut parts join?",
+            "a": "Keeping the smooth 0.35s crossfade option enabled applies a short equal-power fade at edit boundaries so joined speech or music transitions cleanly without pops."
+          },
+          {
+            "q": "Are private meetings or voice recordings uploaded to the cloud?",
+            "a": "Never. Decoding, waveform rendering, cutting, and MP3 encoding run entirely inside your device's browser memory."
+          }
+        ],
+        "relatedIds": ["medley", "silence", "looper"]
+      }
     },
     {
       "id": "medley",
@@ -193,10 +234,49 @@
       "shortName": "Mix Songs",
       "badge": "Multi-Track",
       "popular": true,
-      "title": "Mix Songs for a Dance or Performance",
+      "title": "Dance & Sangeet Song Mashup Maker Online",
       "subtitle": "Arrange segments from multiple tracks into one continuous performance mix with automatic RMS loudness matching and crossfades.",
+      "metaDescription": "Combine multiple songs for a wedding Sangeet, college fest, or stage dance performance. Trim exact timestamps per song with automatic volume matching and DJ crossfades.",
       "formats": "Combine 2+ MP3, MP4, M4A, or WAV files",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Performance & Sangeet Audio Joiner",
+        "heading": "How to Combine Songs for a Wedding Sangeet or Dance Performance",
+        "intro": "Choreographing a wedding Sangeet medley, school annual day, or college fest routine usually requires cutting the best 45–60 seconds of several songs and matching their volume so the stage speakers never jump from loud to quiet. Build a stage-ready MP3 mashup directly in your browser.",
+        "steps": [
+          {
+            "title": "Select your songs in sequence order",
+            "text": "Add MP3, M4A, WAV, or MP4 video tracks. Mix 2 songs free, or unlock 3+ multi-song Sangeet arrangements with Pro Pass."
+          },
+          {
+            "title": "Set From and To timestamps per track",
+            "text": "Enter the exact chorus or hook timestamps for each song and click Preview on any row to check timing before exporting."
+          },
+          {
+            "title": "Apply RMS volume matching and DJ crossfade",
+            "text": "Leave Auto-Match Volume enabled so older and newer masters play at consistent loudness, pick a crossfade duration, and export a 320 kbps stage MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why do joined songs sound uneven on venue speakers, and how does this fix it?",
+            "a": "Different songs are mastered at different loudness levels. Our RMS Normalizer measures average energy across each sliced segment and balances levels automatically before merging."
+          },
+          {
+            "q": "Which crossfade setting works best for dance choreography?",
+            "a": "Use 0.5s Tight Blend or 1.2s Smooth Crossfade for upbeat Bollywood and pop transitions, or 0.0s Hard Cut when choreography hits a dramatic beat drop."
+          },
+          {
+            "q": "Which MP3 bitrate should I send to the wedding DJ or sound engineer?",
+            "a": "Always choose 320 kbps for large stage PA systems and banquet hall speakers so high frequencies stay crisp at high volume."
+          },
+          {
+            "q": "Can I pull a song straight from a downloaded MP4 dance video?",
+            "a": "Yes. You can mix MP4 video files alongside MP3 and M4A tracks in the same medley without converting the video separately first."
+          }
+        ],
+        "relatedIds": ["cutter", "speed", "booster"]
+      }
     },
     {
       "id": "opus",
@@ -207,10 +287,49 @@
       "shortName": "WhatsApp to MP3",
       "badge": "OPUS / OGG",
       "popular": true,
-      "title": "Convert WhatsApp Voice Notes to MP3",
+      "title": "Convert WhatsApp Voice Notes (.opus) to MP3",
       "subtitle": "Transcode WhatsApp .opus and .ogg voice messages into standard MP3 files locally without uploading private conversations.",
+      "metaDescription": "Convert WhatsApp .opus, .waptt, and .ogg voice messages to standard MP3 audio privately in your browser—zero server uploads required.",
       "formats": "OPUS, OGG, WAPTT voice notes",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Private Voice Note Converter",
+        "heading": "How to Convert WhatsApp .Opus Audio to MP3 on Phone or Laptop",
+        "intro": "WhatsApp saves forwarded and exported voice messages as .opus or .waptt.opus files, which many car stereos, video editors, court/office portals, and older media players refuse to open. Convert WhatsApp voice notes into universal MP3 files privately on your own device.",
+        "steps": [
+          {
+            "title": "Save or forward your WhatsApp voice note",
+            "text": "In WhatsApp on Android, iPhone, or WhatsApp Web, tap Share or Download on the voice message to save the .opus or .ogg file to your device."
+          },
+          {
+            "title": "Drop the .opus file and optionally trim",
+            "text": "Select your voice note here. Convert the full recording or trim out only the exact timestamp segment you need to keep."
+          },
+          {
+            "title": "Download a universally playable MP3",
+            "text": "Pick 128 kbps for compact voice sharing or 192 kbps for music notes, then listen in the built-in player and save your MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Is it safe to convert confidential WhatsApp voice messages here?",
+            "a": "Yes. Unlike cloud converters that upload your private voice notes to remote servers, Audio Slice Lab decodes .opus audio locally inside your browser tab."
+          },
+          {
+            "q": "Why does WhatsApp download voice notes as .opus instead of .mp3?",
+            "a": "WhatsApp uses the Opus codec inside an Ogg container because it compresses human speech cleanly over slow mobile networks, even though older apps only accept MP3."
+          },
+          {
+            "q": "Can I convert 20 or 50 WhatsApp voice notes to MP3 at once?",
+            "a": "Yes. Single-file conversion is free, and activating Pro Pass unlocks multi-file batch selection so dozens of .opus files export together in one ZIP."
+          },
+          {
+            "q": "What if the WhatsApp voice note is too quiet to hear clearly?",
+            "a": "You can also open the MP3 Volume Booster tool to amplify quiet WhatsApp recordings up to 350% with anti-clipping protection."
+          }
+        ],
+        "relatedIds": ["booster", "m4a", "silence"]
+      }
     },
     {
       "id": "mp4",
@@ -221,10 +340,49 @@
       "shortName": "Video to MP3",
       "badge": "MP4 / MOV",
       "popular": false,
-      "title": "Convert Video to MP3",
+      "title": "Convert MP4 & MOV Video to MP3 (Up to 320 kbps)",
       "subtitle": "Extract 128, 192, or 320 kbps MP3 audio tracks directly from screen recordings, lectures, and camera footage.",
+      "metaDescription": "Extract high-quality 128, 192, or 320 kbps MP3 audio from MP4, MOV, and WebM videos directly on your device without uploading large video files.",
       "formats": "MP4, MOV, WEBM, M4V containers",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Zero-Upload Video Audio Extractor",
+        "heading": "How to Extract MP3 Audio from MP4, MOV, or Screen Recordings",
+        "intro": "Uploading a 500 MB lecture recording or iPhone .mov video to an online converter wastes mobile data and takes minutes in upload queues. Because Audio Slice Lab reads the audio stream locally on your hardware, extraction begins the moment you pick your video.",
+        "steps": [
+          {
+            "title": "Choose an MP4, MOV, WebM, or M4V video",
+            "text": "Browse or drag your camera clip, Zoom/Meet recording, or screen capture into the studio dropzone—no file upload required."
+          },
+          {
+            "title": "Keep the full track or slice specific timestamps",
+            "text": "Extract the entire audio track, or switch to Custom Time Parts to pull only a song, quote, or chapter from a long video."
+          },
+          {
+            "title": "Export 128, 192, or 320 kbps MP3",
+            "text": "Select 128 kbps for spoken lectures, 192 kbps for balanced stereo, or 320 kbps for archival music quality and download immediately."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why is local video-to-MP3 extraction faster than cloud converters?",
+            "a": "Traditional sites make you upload the entire video file before conversion even starts. Processing locally skips the upload step completely."
+          },
+          {
+            "q": "Does this support iPhone .MOV and screen recording videos?",
+            "a": "Yes. Standard AAC/PCM audio tracks inside MP4, MOV, M4V, and WebM containers decode natively or through our built-in browser FFmpeg fallback."
+          },
+          {
+            "q": "Can I cut just one song out of a 1-hour event video?",
+            "a": "Yes. Enable Custom Time Parts right inside the Video to MP3 workspace, enter the start and end time, and export only that section as an MP3."
+          },
+          {
+            "q": "Is my original video modified when I extract the MP3?",
+            "a": "No. Your original video file on disk is opened read-only and remains completely untouched."
+          }
+        ],
+        "relatedIds": ["cutter", "compress", "m4a"]
+      }
     },
     {
       "id": "m4a",
@@ -235,10 +393,49 @@
       "shortName": "Voice Memos to MP3",
       "badge": "M4A / WAV",
       "popular": false,
-      "title": "Convert iPhone Voice Memos to MP3",
+      "title": "Convert iPhone Voice Memos (.m4a & .wav) to MP3",
       "subtitle": "Convert Apple .m4a voice recordings and uncompressed PCM .wav masters into universally compatible MP3 audio.",
+      "metaDescription": "Convert Apple iPhone .m4a Voice Memos, AAC recordings, and uncompressed WAV files into universally playable MP3 audio locally in your browser.",
       "formats": "M4A, WAV, AAC, FLAC",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Apple M4A & WAV Transcoder",
+        "heading": "How to Convert iPhone Voice Memos (.M4A) and WAV Files to MP3",
+        "intro": "Apple's Voice Memos app on iPhone, iPad, and Mac records in .m4a (MPEG-4 Audio), while studio recorders produce large uncompressed .wav or .flac files. Transcode any M4A, WAV, AAC, or FLAC recording into a clean, universally accepted MP3 file in seconds.",
+        "steps": [
+          {
+            "title": "Share or save your Voice Memo or WAV master",
+            "text": "In Apple Voice Memos, tap the three-dot menu and choose Save to Files, then drop the .m4a, .wav, .aac, or .flac recording above."
+          },
+          {
+            "title": "Trim unwanted intro or outro noise",
+            "text": "Preview the waveform and optionally trim out microphone handling noise at the start or end of your recording."
+          },
+          {
+            "title": "Choose bitrate and download MP3",
+            "text": "Export a lightweight 128 kbps MP3 for email and web portals, or a 320 kbps MP3 when converting lossless WAV and FLAC music masters."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why won't government, college, or job portals upload my iPhone recording?",
+            "a": "Many web forms strictly validate for the .mp3 extension and reject Apple's default .m4a container. Converting to MP3 resolves upload rejections immediately."
+          },
+          {
+            "q": "How much smaller is an MP3 compared to a WAV file?",
+            "a": "An uncompressed stereo WAV uses roughly 10 MB per minute. Converting to 192 kbps MP3 shrinks file size by ~85% (~1.4 MB per minute) with transparent listening quality."
+          },
+          {
+            "q": "Can I also convert lossless FLAC files to 320 kbps MP3?",
+            "a": "Yes. Drop any FLAC file, select 320 kbps CBR in the output inspector, and export a DJ- and car-stereo-compatible MP3."
+          },
+          {
+            "q": "Does converting on iPhone Safari or Mac work without installing apps?",
+            "a": "Yes. Everything runs directly in Safari, Chrome, or Edge on iOS, Android, macOS, and Windows."
+          }
+        ],
+        "relatedIds": ["opus", "compress", "silence"]
+      }
     },
     {
       "id": "compress",
@@ -249,10 +446,49 @@
       "shortName": "Reduce File Size",
       "badge": "Bitrate Fit",
       "popular": false,
-      "title": "Make Audio Files Smaller",
+      "title": "Compress MP3 & Reduce Audio File Size Online",
       "subtitle": "Calculate the highest-fidelity MP3 bitrate that fits strict upload size caps for messaging apps, email, and web portals.",
+      "metaDescription": "Shrink large MP3, WAV, M4A, and voice recordings to fit under 5 MB, 10 MB, or 25 MB upload limits for email, Discord, WhatsApp, and web forms.",
       "formats": "MP3, WAV, M4A, MP4, OPUS",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Smart Size-Cap Audio Compressor",
+        "heading": "How to Shrink an MP3 Under 5 MB, 10 MB, or 25 MB Upload Limits",
+        "intro": "Instead of guessing bitrates by trial and error when an email attachment, Discord channel, government form, or LMS portal rejects a large audio file, pick your exact megabyte cap and let Audio Slice Lab compute the cleanest MP3 bitrate that fits.",
+        "steps": [
+          {
+            "title": "Drop the oversized audio or video file",
+            "text": "Load any large WAV, M4A, MP3, or MP4 recording directly from your phone or computer."
+          },
+          {
+            "title": "Select your target size cap (5 MB, 10 MB, or 25 MB)",
+            "text": "Pick Under 5 MB for strict web forms, Under 10 MB for Discord and email, or Under 25 MB for longer recordings."
+          },
+          {
+            "title": "Auto-encode at the highest fitting quality",
+            "text": "The engine calculates exact duration vs. byte budget (automatically downmixing long speech to clean mono when needed) and outputs a ready-to-upload MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "How do I compress a 30-minute voice recording under 10 MB?",
+            "a": "Load the recording and choose Under 10 MB. For long spoken audio, the compressor selects an intelligible speech bitrate and mono encoding so the entire file stays comfortably below 10 MB."
+          },
+          {
+            "q": "Will compressing my audio make speech hard to understand?",
+            "a": "Human speech remains clear even at 64–128 kbps. The calculator always picks the highest standard MP3 tier that fits inside your chosen megabyte target."
+          },
+          {
+            "q": "Another way to shrink file size without lowering bitrate?",
+            "a": "Yes—trimming unnecessary intro/outro dead air or using Remove Silence first shortens duration, allowing an even higher bitrate within the same MB limit."
+          },
+          {
+            "q": "Are legal, medical, or academic recordings kept private during compression?",
+            "a": "100%. Compression happens inside your local browser session with zero external file transfer."
+          }
+        ],
+        "relatedIds": ["m4a", "silence", "mp4"]
+      }
     },
     {
       "id": "booster",
@@ -263,10 +499,49 @@
       "shortName": "Make Audio Louder",
       "badge": "Peak Limiter",
       "popular": false,
-      "title": "Make Quiet Audio Louder",
+      "title": "MP3 Volume Booster — Make Quiet Audio Louder",
       "subtitle": "Increase gain on quiet lectures, interviews, and voice notes with transparent soft-clip limiting to prevent digital distortion.",
+      "metaDescription": "Boost quiet voice recordings, lectures, interviews, and MP3 files up to 350% louder online with soft-clip peak limiting to prevent distortion.",
       "formats": "MP3, M4A, OPUS, MP4, WAV",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Gain Boost & Peak Limiter",
+        "heading": "How to Increase Volume of a Quiet MP3 or Voice Recording Without Crackling",
+        "intro": "Classroom lectures recorded from the back row, distant interview microphones, and quiet WhatsApp voice notes can be impossible to hear even at 100% phone volume. Amplify gain up to 350% (+10.9 dB) while our soft-clip limiter prevents harsh digital clipping on sudden loud peaks.",
+        "steps": [
+          {
+            "title": "Load your quiet audio or video recording",
+            "text": "Select an MP3, WhatsApp .opus note, iPhone .m4a memo, WAV, or MP4 video with low recording volume."
+          },
+          {
+            "title": "Pick 150%, 250%, or 350% gain boost",
+            "text": "Choose 150% (+3.5 dB) for a gentle music lift, 250% (+8.0 dB) for quiet lectures, or 350% (+10.9 dB) for distant speech."
+          },
+          {
+            "title": "Preview in the built-in player and save MP3",
+            "text": "Process the boosted file, audition clarity right on the page, and download your louder MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why do basic MP3 volume boosters make audio sound distorted or crackly?",
+            "a": "Simply multiplying sample values pushes loud syllables above 0 dBFS, causing harsh digital clipping. Audio Slice Lab runs boosted samples through a smooth soft-clip limiter so peaks stay clean."
+          },
+          {
+            "q": "Which boost preset should I use for a quiet classroom lecture?",
+            "a": "Start with 250% (+8.0 dB), which doubles perceived loudness on typical laptop and phone speakers. If the speaker was very far from the mic, try 350%."
+          },
+          {
+            "q": "Can I boost the volume of only the audio inside an MP4 video?",
+            "a": "Yes. Drop your MP4 or MOV video to extract and amplify its audio track directly into a loud, clear MP3."
+          },
+          {
+            "q": "What if one side of my headphones has no sound at all?",
+            "a": "If sound only plays in the left or right ear, open our Fix One-Ear Audio tool to balance both stereo channels evenly."
+          }
+        ],
+        "relatedIds": ["mono", "opus", "silence"]
+      }
     },
     {
       "id": "silence",
@@ -277,10 +552,49 @@
       "shortName": "Remove Silence",
       "badge": "Auto-Gate",
       "popular": false,
-      "title": "Remove Silent Pauses from Audio",
+      "title": "Remove Silence & Dead Air from Audio Online",
       "subtitle": "Analyze ambient noise floor and strip extended dead air from lectures and podcasts while preserving natural speech cadence.",
+      "metaDescription": "Automatically detect and strip long silent pauses from lectures, podcasts, meetings, and voice memos while keeping natural speech flow intact.",
       "formats": "MP3, M4A, OPUS, MP4, WAV",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Automatic Dead-Air Gate",
+        "heading": "How to Automatically Strip Long Pauses from Lectures, Podcasts & Voice Notes",
+        "intro": "Two-hour university lectures, raw podcast recordings, and dictation memos are often 20–35% dead air while a speaker writes on the board or thinks. Automatically detect silent regions and stitch active speech together cleanly without cutting off words.",
+        "steps": [
+          {
+            "title": "Import your spoken recording",
+            "text": "Drop a lecture MP3, iPhone .m4a voice memo, WhatsApp .opus note, WAV, or MP4 class recording."
+          },
+          {
+            "title": "Choose pause sensitivity (Tight, Natural, or Conservative)",
+            "text": "Pick Tight (0.5s+) for brisk study review, Natural (1.0s+) for comfortable conversation pacing, or Conservative (2.2s+) to remove only long gaps."
+          },
+          {
+            "title": "Export a shorter, faster-to-review MP3",
+            "text": "Listen to the shortened recording in the preview player to check pacing and download your condensed MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Will removing silence make speech sound robotic or clipped?",
+            "a": "No. The detector preserves short breathing margins and natural micro-pauses between words, removing only dead air longer than your selected threshold."
+          },
+          {
+            "q": "How much study time can removing pauses save on class recordings?",
+            "a": "Classroom and whiteboard lectures commonly shrink by 15% to 35% without changing the speaker's voice pitch or talking speed."
+          },
+          {
+            "q": "Does silence removal work if there is light room hum or fan noise?",
+            "a": "Yes. The analyzer estimates the recording's ambient noise floor rather than requiring absolute digital zero."
+          },
+          {
+            "q": "Can I speed up the lecture after stripping dead air?",
+            "a": "Yes. After removing long pauses, you can also run the track at 1.25x in Change Speed & Reverb for ultra-efficient exam revision."
+          }
+        ],
+        "relatedIds": ["booster", "speed", "compress"]
+      }
     },
     {
       "id": "mono",
@@ -291,10 +605,49 @@
       "shortName": "Fix One-Ear Audio",
       "badge": "Channel Balance",
       "popular": false,
-      "title": "Fix Audio That Plays in Only One Ear",
+      "title": "Fix Audio Playing in Only One Ear (Stereo to Mono)",
       "subtitle": "Detect single-sided microphone channels and sum active signal evenly across left and right outputs without gain loss.",
+      "metaDescription": "Fix left-only or right-only microphone recordings instantly. Convert unbalanced stereo audio to balanced dual-ear MP3 without losing volume.",
       "formats": "MP3, MP4, MOV, M4A, WAV",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Left / Right Channel Balancer",
+        "heading": "How to Fix Recordings Where Sound Only Plays in the Left or Right Ear",
+        "intro": "Plugged an external XLR mic, wireless lapel receiver, or guitar interface into Input 1 and discovered your entire recording only plays in the left headphone ear? Balance single-sided stereo tracks across both ears without the 50% volume drop of naive mono summing.",
+        "steps": [
+          {
+            "title": "Drop the one-sided audio or video file",
+            "text": "Load the MP3, WAV, M4A, or MP4/MOV camera clip that plays in only one earbud."
+          },
+          {
+            "title": "Automatic RMS channel energy detection",
+            "text": "Our DSP engine compares left and right RMS levels—if one side is silent, it mirrors the active mic channel cleanly instead of averaging it with silence."
+          },
+          {
+            "title": "Download balanced dual-ear MP3 audio",
+            "text": "Test on headphones right inside the preview player and export your centered MP3 at up to 320 kbps."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why did my microphone record into only the left ear?",
+            "a": "Dual-channel audio interfaces and wireless lavalier receivers often map Mic 1 to the Left channel and Mic 2 to the Right channel when recorded as a stereo track."
+          },
+          {
+            "q": "Why do ordinary stereo-to-mono converters make one-ear audio quieter?",
+            "a": "Averaging (L + R) / 2 when R is empty cuts signal amplitude in half (-6 dB). Our smart balancer detects single-channel recordings and preserves full loudness across both ears."
+          },
+          {
+            "q": "Can I fix one-ear audio from an iPhone or DSLR MP4 video?",
+            "a": "Yes. Drop the MP4 or MOV video directly to export a centered MP3 audio track you can listen to comfortably or drop back into your video editor."
+          },
+          {
+            "q": "Does this run privately on my device?",
+            "a": "Yes. All channel analysis and MP3 encoding happen locally in your browser."
+          }
+        ],
+        "relatedIds": ["booster", "mp4", "m4a"]
+      }
     },
     {
       "id": "speed",
@@ -305,10 +658,49 @@
       "shortName": "Change Speed & Reverb",
       "badge": "Time & Space",
       "popular": false,
-      "title": "Change Audio Speed and Add Reverb",
+      "title": "Slowed & Reverb Maker + Audio Speed Changer",
       "subtitle": "Adjust playback rate for rehearsal or study, with optional stereo impulse-response convolution reverb.",
+      "metaDescription": "Create ambient 0.85x slowed and reverb MP3 mixes, slow down dance choreography tracks to 0.75x, or speed up lecture recordings up to 1.5x online.",
       "formats": "MP3, M4A, WAV, MP4",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Tempo, Pitch & Acoustic Space",
+        "heading": "How to Make Slowed + Reverb Songs or Adjust Practice & Study Speed",
+        "intro": "Whether you want a dreamy 0.85x Slowed + Studio Reverb aesthetic mix, a 0.75x rehearsal track to practice fast dance steps or guitar solos, or a 1.25x–1.50x brisk export for spoken-word lectures, render permanent MP3 speed changes locally in seconds.",
+        "steps": [
+          {
+            "title": "Load your song, beat, or spoken recording",
+            "text": "Drop an MP3, WAV, M4A, or MP4 video track directly from your device."
+          },
+          {
+            "title": "Pick Slowed + Reverb, 0.75x Rehearsal, or 1.25x–1.5x Fast",
+            "text": "Select 0.85x + Studio Reverb for warm stereo ambience, 0.75x dry for choreography practice, or 1.25x/1.50x for faster listening."
+          },
+          {
+            "title": "Audition and export up to 320 kbps MP3",
+            "text": "Preview your processed track immediately in the browser player and download the finished MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "How does the 0.85x Slowed + Reverb preset achieve a natural tape vibe?",
+            "a": "Resampling playback at 0.85x naturally lowers both tempo and musical pitch like classic analog tape, paired with stereo impulse-response convolution reverb and anti-clipping headroom."
+          },
+          {
+            "q": "Can dancers use 0.75x Rehearsal mode to learn fast choreography?",
+            "a": "Yes. Choreography teams routinely export a 0.75x dry rehearsal MP3 to drill intricate footwork before switching back to the 1.0x performance track."
+          },
+          {
+            "q": "Can I apply Slowed + Reverb to only one chorus of a song?",
+            "a": "Yes. Switch Audio Range Selection to Custom Time Parts, enter your start and end timestamps, and render Slowed + Reverb on just that section."
+          },
+          {
+            "q": "Are uploaded songs stored anywhere?",
+            "a": "No. Your audio never leaves your browser memory."
+          }
+        ],
+        "relatedIds": ["medley", "looper", "cutter"]
+      }
     },
     {
       "id": "looper",
@@ -319,10 +711,49 @@
       "shortName": "Repeat Audio",
       "badge": "Crossfaded Loop",
       "popular": false,
-      "title": "Repeat Audio, Beats or Mantras",
+      "title": "Audio Looper — Repeat MP3, Beats & Mantras Online",
       "subtitle": "Extend short instrumentals, rhythms, or spoken phrases into seamless multi-cycle MP3 tracks.",
+      "metaDescription": "Loop short audio clips, beats, chants, or mantras 2x to 15x into one seamless extended MP3 file with click-free crossfaded transitions.",
       "formats": "MP3, M4A, WAV, OPUS, MP4",
-      "defaultClipsMode": "full"
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Seamless Multi-Cycle Repeater",
+        "heading": "How to Repeat a Short Audio Clip, Mantra, or Beat Multiple Times into One MP3",
+        "intro": "Turn a short 20-second devotional mantra, meditation bell, rhythmic tabla/drum beat, sleep loop, or reel background hook into a continuous multi-minute MP3 file—complete with micro-crossfades at loop boundaries so repeats never click.",
+        "steps": [
+          {
+            "title": "Select your audio clip, chant, or instrumental beat",
+            "text": "Drop any MP3, M4A, WAV, WhatsApp .opus note, or short MP4 clip."
+          },
+          {
+            "title": "Trim exact loop points if needed and pick 2x to 15x",
+            "text": "Optionally trim tight start and end timestamps so the rhythm aligns, then select 2x, 3x, 5x, 10x, or 15x repeats."
+          },
+          {
+            "title": "Export one continuous looped MP3",
+            "text": "Preview the seamless repeat transitions right in your browser and save the extended MP3 for offline playback."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why export a looped MP3 instead of pressing Repeat in a music player?",
+            "a": "Many Bluetooth speakers, event decks, video editors, presentation slides, and prayer timers pause briefly between repeats or lack a single-track loop button. Exporting one extended MP3 guarantees gapless playback everywhere."
+          },
+          {
+            "q": "How do I loop only a 15-second part of a longer song?",
+            "a": "Switch Audio Range Selection to Custom Time Parts, enter the exact 15-second timestamp window, choose your repeat multiplier (up to 15x), and click Convert."
+          },
+          {
+            "q": "Will there be a pop or gap every time the audio repeats?",
+            "a": "No. Each cycle boundary uses a smooth micro-fade so consecutive repeats blend cleanly."
+          },
+          {
+            "q": "Need more than 15 repeats—for example 50 or 108 mantra cycles?",
+            "a": "Export a 10x or 15x MP3 first, then drop that exported file right back into Repeat Audio and multiply again (for example 10x followed by 11x gives 110 seamless cycles)."
+          }
+        ],
+        "relatedIds": ["cutter", "medley", "speed"]
+      }
     }
   ]
 }

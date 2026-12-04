@@ -1257,7 +1257,8 @@ body[data-view="home"] .desktop-sidebar {
 /* ==========================================================================
    Editorial Guide & FAQ Section (Cohesive Luminous Border Ring, Zero Bounce)
    ========================================================================== */
-.home-guide {
+.home-guide,
+.tool-seo-guide {
   margin-top: clamp(2.5rem, 4.5vw, 3.75rem);
   padding: clamp(1.35rem, 3vw, 2.5rem);
   border: var(--border-hairline) solid var(--border-subtle);
@@ -1282,7 +1283,10 @@ body[data-view="home"] .desktop-sidebar {
 
 .home-guide h2,
 .home-guide h3,
-.home-guide p { margin: 0; }
+.home-guide p,
+.tool-seo-guide h2,
+.tool-seo-guide h3,
+.tool-seo-guide p { margin: 0; }
 
 .guide-header h2 {
   max-width: 28ch;
@@ -1359,11 +1363,34 @@ body[data-view="home"] .desktop-sidebar {
   font-weight: 700;
 }
 
-.home-guide h3 {
+.home-guide h3,
+.tool-seo-guide h3 {
   font-size: 0.92rem;
   font-weight: 650;
   line-height: 1.4;
   letter-spacing: -0.01em;
+}
+
+.related-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap-grid);
+  margin-top: 1.15rem;
+}
+
+.related-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+a.tool-bento-card,
+a.sidebar-nav-btn,
+a.strip-tab,
+a.breadcrumb-link {
+  text-decoration: none;
 }
 
 .guide-steps p,
