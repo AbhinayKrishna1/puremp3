@@ -176,7 +176,7 @@ function renderStaticToolGuide(tool, allTools) {
   `;
 }
 
-function injectHeadSeo(template, { title, description, fullUrl, jsonLd }) {
+function injectHeadSeo(template, { title, description, fullUrl, jsonLd, adsenseClientId, footerLinksHtml }) {
   let html = template;
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHTML(title)}</title>`);
   html = html.replace(
@@ -199,10 +199,22 @@ function injectHeadSeo(template, { title, description, fullUrl, jsonLd }) {
     /<meta id="og-url" property="og:url" content="[^"]*"\s*\/>/,
     `<meta id="og-url" property="og:url" content="${escapeHTML(fullUrl)}" />`
   );
+  if (adsenseClientId) {
+    html = html.replace(
+      /<meta id="adsense-account-meta" name="google-adsense-account" content="[^"]*"\s*\/>/,
+      `<meta id="adsense-account-meta" name="google-adsense-account" content="${escapeHTML(adsenseClientId)}" />`
+    );
+  }
   html = html.replace(
     /<script id="seo-jsonld" type="application\/ld\+json">[\s\S]*?<\/script>/,
     `<script id="seo-jsonld" type="application/ld+json">${safeJsonLd(jsonLd)}</script>`
   );
+  if (footerLinksHtml) {
+    html = html.replace(
+      '<div id="footer-links" class="footer-links"></div>',
+      `<div id="footer-links" class="footer-links">${footerLinksHtml}</div>`
+    );
+  }
   return html;
 }
 
@@ -215,6 +227,10 @@ const tools = config.tools || [];
 const legalPages = config.legalPages || [];
 const brandName = brand.name || 'Audio Slice Lab';
 const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+const adsenseClientId = config.monetization?.adsense?.clientId || '';
+const footerLinksHtml = legalPages
+  .map((p) => `<a href="${escapeHTML(p.slug)}" data-legal-id="${escapeHTML(p.id)}">${escapeHTML(p.title)}</a>`)
+  .join('');
 
 // 1. Pre-render Home index.html (with crawlable h1 + 11 <a href> tool cards + WebApplication JSON-LD)
 const homeTitle = `${brandName} — ${brand.heroHeading || ''}`;
@@ -224,6 +240,8 @@ let homeHtml = injectHeadSeo(template, {
   description: homeDesc,
   fullUrl: `${siteUrl}/`,
   jsonLd: buildHomeJsonLd(brand, tools, siteUrl),
+  adsenseClientId,
+  footerLinksHtml,
 });
 homeHtml = homeHtml.replace(
   '<h1 id="hero-heading" class="hero-heading"></h1>',
@@ -253,6 +271,8 @@ for (const tool of tools) {
     description: toolDesc,
     fullUrl,
     jsonLd: buildToolJsonLd(tool, brand, siteUrl),
+    adsenseClientId,
+    footerLinksHtml,
   });
 
   toolHtml = toolHtml.replace('<section id="view-home">', '<section id="view-home" class="hidden">');
@@ -292,7 +312,7 @@ for (const page of legalPages) {
     `${page.title} for ${brandName} — private browser-based audio engineering suite.`;
   const fullUrl = `${siteUrl}${page.slug}`;
 
-  const legalHtml = injectHeadSeo(template, {
+  let legalHtml = injectHeadSeo(template, {
     title: pageTitle,
     description: pageDesc.slice(0, 160),
     fullUrl,
@@ -303,7 +323,26 @@ for (const page of legalPages) {
       url: fullUrl,
       description: pageDesc.slice(0, 160),
     },
+    adsenseClientId,
+    footerLinksHtml,
   });
+
+  const staticLegalBody = page.isContactForm
+    ? `<p>Have a question, feature request, or licensing inquiry regarding ${escapeHTML(brandName)}? Send us a message below.</p>`
+    : (page.paragraphs || []).map((p) => `<p>${escapeHTML(p)}</p>`).join('');
+
+  legalHtml = legalHtml.replace(
+    '<div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">',
+    '<div id="legal-modal" class="modal-backdrop" role="dialog" aria-modal="true">'
+  );
+  legalHtml = legalHtml.replace(
+    '<h2 id="legal-modal-title" class="text-lg font-extrabold"></h2>',
+    `<h2 id="legal-modal-title" class="text-lg font-extrabold">${escapeHTML(page.title)}</h2>`
+  );
+  legalHtml = legalHtml.replace(
+    '<div id="legal-modal-body" class="stack-sm text-sm text-secondary sub-divider"></div>',
+    `<div id="legal-modal-body" class="stack-sm text-sm text-secondary sub-divider">${staticLegalBody}</div>`
+  );
 
   await writeFile(path.join(publicDir, `${cleanName}.html`), legalHtml, 'utf8');
 }
