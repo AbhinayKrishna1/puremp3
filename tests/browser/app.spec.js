@@ -367,7 +367,7 @@ test('clip inputs and media names stay text across re-rendering', async ({ page 
 
 test('multi-clip separate output still produces a ZIP with individual MP3s', async ({ page }) => {
   await page.goto('/multi-part-mp3-cutter');
-  await expect(page.locator('#ws-title')).toHaveText('Cut and Join Audio');
+  await expect(page.locator('#ws-title')).toHaveText(config.tools[0].title);
   await page.locator('#file-input').setInputFiles(wave());
   await expect(page.locator('#loaded-meta')).toContainText('Duration:');
   await page.locator('#multi-separate-btn').click();
