@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
 import { updateInspectorSummary, escapeHTML } from './processing.js';
 import { openProModal, openLegal } from './dialogs.js';
-import { openTool, getDynamicCategories } from './navigation.js';
+import { openTool, getDynamicCategories, isSpaPlainClick } from './navigation.js';
 import { renderIcon } from './icons.js';
 import { initSiteHoverSystem } from './hover-fx.js';
 import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
@@ -109,6 +109,11 @@ export function hydrateStaticShell() {
 
   $('pro-key-label').textContent = 'Already have a Pro Key? Enter to activate';
   $('pro-key-input').placeholder = 'ASL1-... or PM3-...';
+
+  const adsMeta = $('adsense-account-meta');
+  if (adsMeta && monetization.adsense && monetization.adsense.clientId) {
+    adsMeta.setAttribute('content', monetization.adsense.clientId);
+  }
 
   $('inprogress-ad-slot').classList.add('hidden');
   $('leaderboard-ad-slot').classList.add('hidden');
@@ -234,7 +239,7 @@ function renderEnterpriseFooter(brand, legalPages) {
       <div>
         <div class="footer-col-title">Platform &amp; Legal</div>
         <ul class="footer-col-list">
-          ${legalPages.map((p) => `<li><button type="button" data-footer-legal="${p.id}">${escapeHTML(p.title)}</button></li>`).join('')}
+          ${legalPages.map((p) => `<li><a href="${escapeHTML(p.slug)}" data-footer-legal="${escapeHTML(p.id)}">${escapeHTML(p.title)}</a></li>`).join('')}
         </ul>
       </div>
     `;
@@ -244,22 +249,31 @@ function renderEnterpriseFooter(brand, legalPages) {
 
     dir.querySelectorAll('[data-footer-tool]').forEach((a) => {
       a.addEventListener('click', (e) => {
+        if (!isSpaPlainClick(e)) return;
         e.preventDefault();
         openTool(a.getAttribute('data-footer-tool'));
       });
     });
-    dir.querySelectorAll('[data-footer-legal]').forEach((b) => {
-      b.addEventListener('click', () => openLegal(b.getAttribute('data-footer-legal')));
+    dir.querySelectorAll('[data-footer-legal]').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        if (!isSpaPlainClick(e)) return;
+        e.preventDefault();
+        openLegal(a.getAttribute('data-footer-legal'));
+      });
     });
   }
 
   const currentYear = new Date().getFullYear();
   $('footer-copy').textContent = `© ${currentYear} ${brand.name || 'Audio Slice Lab'} — ${brand.footerNote || ''}`;
   $('footer-links').innerHTML = legalPages
-    .map((p) => `<button type="button" data-legal-id="${p.id}">${escapeHTML(p.title)}</button>`)
+    .map((p) => `<a href="${escapeHTML(p.slug)}" data-legal-id="${escapeHTML(p.id)}">${escapeHTML(p.title)}</a>`)
     .join('');
-  $('footer-links').querySelectorAll('[data-legal-id]').forEach((b) =>
-    b.addEventListener('click', () => openLegal(b.getAttribute('data-legal-id')))
+  $('footer-links').querySelectorAll('[data-legal-id]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openLegal(a.getAttribute('data-legal-id'));
+    })
   );
 }
 

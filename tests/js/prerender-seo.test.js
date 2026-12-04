@@ -54,7 +54,9 @@ test('prerender-seo stamps unique canonicals, meta descriptions, JSON-LD, and gu
     assert.deepEqual(types, ['SoftwareApplication', 'BreadcrumbList', 'FAQPage']);
   }
 
-  // Legal Route checks
+  // Legal Route & AdSense Crawler checks
+  assert.ok(homeHtml.includes('name="google-adsense-account" content="ca-pub-5964832942219527"'));
+  assert.ok(homeHtml.includes('href="/privacy"'));
   for (const legal of config.legalPages) {
     const file = path.join(root, 'public', `${legal.slug.slice(1)}.html`);
     assert.ok(existsSync(file), `Expected pre-rendered legal HTML at ${file}`);
@@ -62,7 +64,11 @@ test('prerender-seo stamps unique canonicals, meta descriptions, JSON-LD, and gu
     assert.ok(
       html.includes(`<link id="canonical-link" rel="canonical" href="https://audioslicelab.com${legal.slug}" />`)
     );
+    assert.ok(html.includes('name="google-adsense-account" content="ca-pub-5964832942219527"'));
+    assert.ok(html.includes(`<h2 id="legal-modal-title" class="text-lg font-extrabold">${legal.title}</h2>`));
   }
+  const privacyHtml = readFileSync(path.join(root, 'public/privacy.html'), 'utf8');
+  assert.ok(privacyHtml.includes('Google AdSense may use cookies'));
 });
 
 function filePathFromUrl(u) {
