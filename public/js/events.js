@@ -1,16 +1,21 @@
 import { global, state, $ } from './state.js';
 import { triggerBlobDownload } from './downloads.js';
-import { navigateHome, openTool } from './navigation.js';
+import { navigateHome, openTool, isSpaPlainClick } from './navigation.js';
 import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
 import { openProModal, handleProActivation, openLegal } from './dialogs.js';
 
 export function bindEvents() {
   $('brand-home').addEventListener('click', (e) => {
+    if (!isSpaPlainClick(e)) return;
     e.preventDefault();
     navigateHome();
   });
-  $('breadcrumb-home').addEventListener('click', () => navigateHome());
+  $('breadcrumb-home').addEventListener('click', (e) => {
+    if (!isSpaPlainClick(e)) return;
+    e.preventDefault();
+    navigateHome();
+  });
 
   const dz = $('dropzone');
   const fileInput = $('file-input');

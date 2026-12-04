@@ -3,10 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Audio Slice Lab</title>
-  <meta id="meta-description" name="description" content="Private in-browser audio converter, multi-timestamp cutter, and medley studio." />
+  <title>Audio Slice Lab — Browser-based audio conversion, multi-clip editing, and mastering.</title>
+  <meta id="meta-description" name="description" content="Convert WhatsApp .opus voice notes and MP4 videos to MP3, cut and merge multiple audio timestamps at once, build Sangeet dance medleys, and boost quiet recordings privately in your browser." />
+  <link id="canonical-link" rel="canonical" href="https://audioslicelab.com/" />
+  <meta property="og:site_name" content="Audio Slice Lab" />
+  <meta property="og:type" content="website" />
+  <meta id="og-title" property="og:title" content="Audio Slice Lab — Browser-based audio conversion, multi-clip editing, and mastering." />
+  <meta id="og-description" property="og:description" content="Convert WhatsApp .opus voice notes and MP4 videos to MP3, cut and merge multiple audio timestamps at once, build Sangeet dance medleys, and boost quiet recordings privately in your browser." />
+  <meta id="og-url" property="og:url" content="https://audioslicelab.com/" />
+  <meta name="twitter:card" content="summary" />
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
   <link rel="stylesheet" href="/css/styles.css" />
+  <script id="seo-jsonld" type="application/ld+json"></script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
 <body>
@@ -148,7 +156,7 @@
         <section id="view-workspace" class="hidden">
           <div class="workspace-header">
             <div class="workspace-breadcrumb">
-              <button id="breadcrumb-home" class="breadcrumb-link" type="button"></button>
+              <a id="breadcrumb-home" class="breadcrumb-link" href="/"></a>
               <span>/</span>
               <span id="breadcrumb-cat"></span>
             </div>
@@ -349,6 +357,9 @@
             </aside>
 
           </div>
+
+          <!-- Dynamic Per-Tool SEO Workflow Guide, FAQs & Related Tools -->
+          <article id="tool-seo-guide" class="tool-seo-guide" aria-labelledby="tool-guide-heading"></article>
         </section>
 
         <!-- Dynamic Responsive Leaderboard Ad Slot -->

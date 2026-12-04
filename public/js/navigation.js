@@ -6,6 +6,10 @@ import { refreshSlidingPills } from './hover-fx.js';
 
 let searchQuery = '';
 
+export function isSpaPlainClick(e) {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
+
 export function getDynamicCategories() {
   const unique = [];
   for (const t of state.tools) {
@@ -21,26 +25,36 @@ function setDocumentView(viewName) {
 export function renderNavigation() {
   const homeActive = state.view === 'home';
   const strip = $('tool-strip');
-  let stripHtml = `<button type="button" class="strip-tab ${homeActive ? 'active' : ''}" data-nav="home">${renderIcon('grid', 'ui-icon-sm')} All Tools</button>`;
+  let stripHtml = `<a href="/" class="strip-tab ${homeActive ? 'active' : ''}" data-nav="home">${renderIcon('grid', 'ui-icon-sm')} All Tools</a>`;
   stripHtml += state.tools
     .map((t) => {
       const isAct = state.view === 'workspace' && state.activeTool && state.activeTool.id === t.id;
-      return `<button type="button" class="strip-tab ${isAct ? 'active' : ''}" data-tool="${t.id}">${renderIcon(t.icon, 'ui-icon-sm')} ${escapeHTML(t.shortName)}</button>`;
+      return `<a href="${escapeHTML(t.slug)}" class="strip-tab ${isAct ? 'active' : ''}" data-tool="${t.id}">${renderIcon(t.icon, 'ui-icon-sm')} ${escapeHTML(t.shortName)}</a>`;
     })
     .join('');
   strip.innerHTML = stripHtml;
 
-  strip.querySelectorAll('[data-nav="home"]').forEach((b) => b.addEventListener('click', () => navigateHome()));
-  strip.querySelectorAll('[data-tool]').forEach((b) =>
-    b.addEventListener('click', () => openTool(b.getAttribute('data-tool')))
+  strip.querySelectorAll('[data-nav="home"]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      navigateHome();
+    })
+  );
+  strip.querySelectorAll('[data-tool]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openTool(a.getAttribute('data-tool'));
+    })
   );
 
   const sidebar = $('desktop-sidebar');
   const groups = getDynamicCategories();
   let sideHtml = `
-    <button type="button" class="sidebar-nav-btn ${homeActive ? 'active' : ''}" data-nav="home">
+    <a href="/" class="sidebar-nav-btn ${homeActive ? 'active' : ''}" data-nav="home">
       ${renderIcon('grid', 'ui-icon-sm')} <span class="truncate">All Tools</span>
-    </button>
+    </a>
   `;
   for (const grp of groups) {
     sideHtml += `<div class="sidebar-group-title">${escapeHTML(grp)}</div>`;
@@ -49,18 +63,28 @@ export function renderNavigation() {
       .map((t) => {
         const isAct = state.view === 'workspace' && state.activeTool && state.activeTool.id === t.id;
         return `
-          <button type="button" class="sidebar-nav-btn ${isAct ? 'active' : ''}" data-tool="${t.id}">
+          <a href="${escapeHTML(t.slug)}" class="sidebar-nav-btn ${isAct ? 'active' : ''}" data-tool="${t.id}">
             ${renderIcon(t.icon, 'ui-icon-sm')}
             <span class="truncate">${escapeHTML(t.shortName)}</span>
-          </button>
+          </a>
         `;
       })
       .join('');
   }
   sidebar.innerHTML = sideHtml;
-  sidebar.querySelectorAll('[data-nav="home"]').forEach((b) => b.addEventListener('click', () => navigateHome()));
-  sidebar.querySelectorAll('[data-tool]').forEach((b) =>
-    b.addEventListener('click', () => openTool(b.getAttribute('data-tool')))
+  sidebar.querySelectorAll('[data-nav="home"]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      navigateHome();
+    })
+  );
+  sidebar.querySelectorAll('[data-tool]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openTool(a.getAttribute('data-tool'));
+    })
   );
   refreshSlidingPills();
 }
@@ -89,7 +113,7 @@ function renderToolCardsGrid() {
   grid.innerHTML = filtered
     .map(
       (t, idx) => `
-      <article class="tool-bento-card" role="button" tabindex="0" data-open-tool="${t.id}" data-tone="${escapeHTML(t.tone || 'blue')}" data-idx="${idx}">
+      <a href="${escapeHTML(t.slug)}" class="tool-bento-card" data-open-tool="${t.id}" data-tone="${escapeHTML(t.tone || 'blue')}" data-idx="${idx}">
         <div>
           <div class="row-between">
             <div class="tool-icon-box">${renderIcon(t.icon, 'ui-icon')}</div>
@@ -102,19 +126,16 @@ function renderToolCardsGrid() {
           <span>${escapeHTML(t.formats || t.category)}</span>
           <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
         </div>
-      </article>
+      </a>
     `
     )
     .join('');
 
   grid.querySelectorAll('[data-open-tool]').forEach((card) => {
-    const open = () => openTool(card.getAttribute('data-open-tool'));
-    card.addEventListener('click', open);
-    card.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        open();
-      }
+    card.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openTool(card.getAttribute('data-open-tool'));
     });
   });
 }
@@ -158,14 +179,228 @@ export function renderHomeDirectory() {
   refreshSlidingPills();
 }
 
+export function syncDocumentSeo({ title, description, canonicalPath, jsonLd }) {
+  const brand = (state.config && state.config.brand) || {};
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const fullUrl = canonicalPath === '/' ? `${siteUrl}/` : `${siteUrl}${canonicalPath}`;
+
+  document.title = title;
+
+  const metaDesc = $('meta-description');
+  if (metaDesc && description) metaDesc.setAttribute('content', description);
+
+  const canonical = $('canonical-link');
+  if (canonical) canonical.setAttribute('href', fullUrl);
+
+  const ogTitle = $('og-title');
+  if (ogTitle) ogTitle.setAttribute('content', title);
+
+  const ogDesc = $('og-description');
+  if (ogDesc && description) ogDesc.setAttribute('content', description);
+
+  const ogUrl = $('og-url');
+  if (ogUrl) ogUrl.setAttribute('content', fullUrl);
+
+  const ldScript = $('seo-jsonld');
+  if (ldScript && jsonLd) {
+    ldScript.textContent = JSON.stringify(jsonLd);
+  }
+}
+
+function buildHomeJsonLd(brand) {
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        name: brand.name || 'Audio Slice Lab',
+        url: `${siteUrl}/`,
+        description: brand.metaDescription || brand.heroLead || '',
+      },
+      {
+        '@type': 'WebApplication',
+        name: brand.name || 'Audio Slice Lab',
+        url: `${siteUrl}/`,
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'Any (Web Browser)',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'INR',
+        },
+        featureList: state.tools.map((t) => t.title),
+      },
+    ],
+  };
+}
+
+function buildToolJsonLd(tool, brand) {
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const fullUrl = `${siteUrl}${tool.slug}`;
+  const graph = [
+    {
+      '@type': 'SoftwareApplication',
+      name: tool.title,
+      url: fullUrl,
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Any (Web Browser)',
+      description: tool.metaDescription || tool.subtitle || '',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'INR',
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: brand.name || 'Audio Slice Lab',
+          item: `${siteUrl}/`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: tool.title,
+          item: fullUrl,
+        },
+      ],
+    },
+  ];
+
+  const faqs = tool.seoGuide && Array.isArray(tool.seoGuide.faqs) ? tool.seoGuide.faqs : [];
+  if (faqs.length) {
+    graph.push({
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    });
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  };
+}
+
+export function renderToolSeoGuide(tool) {
+  const container = $('tool-seo-guide');
+  if (!container) return;
+
+  const guide = tool && tool.seoGuide;
+  if (!guide) {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+
+  const stepsHtml = (guide.steps || [])
+    .map(
+      (step, i) => `
+      <li>
+        <span class="guide-step-number" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
+        <h3>${escapeHTML(step.title)}</h3>
+        <p>${escapeHTML(step.text)}</p>
+      </li>`
+    )
+    .join('');
+
+  const faqsHtml = (guide.faqs || [])
+    .map(
+      (faq) => `
+      <section class="guide-faq">
+        <h3>${escapeHTML(faq.q)}</h3>
+        <p>${escapeHTML(faq.a)}</p>
+      </section>`
+    )
+    .join('');
+
+  const relatedTools = (guide.relatedIds || [])
+    .map((rid) => state.tools.find((t) => t.id === rid))
+    .filter(Boolean);
+
+  const relatedHtml = relatedTools.length
+    ? `
+      <section class="guide-section" aria-labelledby="related-tools-heading">
+        <div class="guide-section-heading">
+          <span class="guide-kicker">Continue Your Workflow</span>
+          <h2 id="related-tools-heading">Related Audio Tools</h2>
+        </div>
+        <div class="related-tools-grid">
+          ${relatedTools
+            .map(
+              (rel) => `
+            <a href="${escapeHTML(rel.slug)}" class="choice-card related-tool-card" data-related-tool="${escapeHTML(rel.id)}">
+              <div class="row-between">
+                <strong class="text-sm">${escapeHTML(rel.shortName)}</strong>
+                <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
+              </div>
+              <div class="text-xs text-muted">${escapeHTML(rel.subtitle)}</div>
+            </a>`
+            )
+            .join('')}
+        </div>
+      </section>`
+    : '';
+
+  container.classList.remove('hidden');
+  container.innerHTML = `
+    <header class="guide-header">
+      <span class="guide-kicker">${escapeHTML(guide.kicker || tool.category)}</span>
+      <h2 id="tool-guide-heading">${escapeHTML(guide.heading || tool.title)}</h2>
+      <p>${escapeHTML(guide.intro || tool.subtitle)}</p>
+    </header>
+
+    <section class="guide-section" aria-labelledby="tool-steps-heading">
+      <div class="guide-section-heading">
+        <span class="guide-kicker">Quick Steps</span>
+        <h2 id="tool-steps-heading">How to use ${escapeHTML(tool.shortName)}</h2>
+      </div>
+      <ol class="guide-steps">${stepsHtml}</ol>
+    </section>
+
+    <section class="guide-section" aria-labelledby="tool-faq-heading">
+      <div class="guide-section-heading">
+        <span class="guide-kicker">Common Questions</span>
+        <h2 id="tool-faq-heading">Frequently asked questions</h2>
+      </div>
+      <div class="guide-faq-grid">${faqsHtml}</div>
+    </section>
+    ${relatedHtml}
+  `;
+
+  container.querySelectorAll('[data-related-tool]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openTool(a.getAttribute('data-related-tool'));
+    });
+  });
+}
+
 export function navigateHome(pushUrl = true) {
   global.PureAudioEngine.stopPreview();
   state.view = 'home';
   setDocumentView('home');
   $('view-home').classList.remove('hidden');
   $('view-workspace').classList.add('hidden');
-  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
-  document.title = `${brandName} — ${state.config.brand.heroHeading || ''}`;
+  const brand = state.config.brand || {};
+  const brandName = brand.name || 'Audio Slice Lab';
+  syncDocumentSeo({
+    title: `${brandName} — ${brand.heroHeading || ''}`,
+    description: brand.metaDescription || brand.heroLead || '',
+    canonicalPath: '/',
+    jsonLd: buildHomeJsonLd(brand),
+  });
   if (pushUrl && global.history && global.history.pushState) {
     global.history.pushState({}, '', '/');
   }
@@ -192,8 +427,14 @@ export function openTool(toolId, pushUrl = true) {
   $('dropzone-formats').textContent = tool.formats;
   $('summary-tool-name').textContent = tool.shortName;
 
-  const brandName = (state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
-  document.title = `${tool.title} — ${brandName}`;
+  const brand = state.config.brand || {};
+  const brandName = brand.name || 'Audio Slice Lab';
+  syncDocumentSeo({
+    title: `${tool.title} — ${brandName}`,
+    description: tool.metaDescription || tool.subtitle || '',
+    canonicalPath: tool.slug,
+    jsonLd: buildToolJsonLd(tool, brand),
+  });
 
   const isMedley = tool.id === 'medley';
   $('single-file-area').classList.toggle('hidden', isMedley);
@@ -207,6 +448,7 @@ export function openTool(toolId, pushUrl = true) {
   renderTrimModeUI();
   renderToolSpecificControls();
   renderMedleyList();
+  renderToolSeoGuide(tool);
   updateInspectorSummary();
   renderNavigation();
 
