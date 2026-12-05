@@ -14,8 +14,8 @@
   <meta name="twitter:card" content="summary" />
   <meta id="adsense-account-meta" name="google-adsense-account" content="ca-pub-5964832942219527" />
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
-  <link rel="stylesheet" href="/css/styles.css" />
-  <script id="seo-jsonld" type="application/ld+json"></script>
+  <link rel="stylesheet" href="/css/styles.css?v=20261205d" />
+  <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Audio Slice Lab","url":"https://audioslicelab.com/","description":"Remove voice from a song (karaoke), remove music from audio (keep voice only), convert WhatsApp voice notes & videos to MP3, cut & join songs, and make quiet audio louder—free & private online."},{"@type":"WebApplication","name":"Audio Slice Lab","url":"https://audioslicelab.com/","applicationCategory":"MultimediaApplication","operatingSystem":"Any (Web Browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"featureList":["Cut and Join Multiple Parts of a Song or Audio Online","Mix & Join Songs for Dance or Wedding Sangeet Online","Convert WhatsApp Voice Note or Audio to MP3 Online","Remove Voice from Song or Audio Online (Karaoke Maker)","Remove Music from Song or Video Online (Keep Only Voice)","Convert Video to MP3 Audio Online (MP4 & Phone Videos)","Convert iPhone Voice Recording (.M4A & WAV) to MP3","Make Audio or MP3 File Size Smaller Online (Under 5–25 MB)","Make Quiet Audio or Voice Recording Louder (Volume Booster)","Automatically Remove Pauses & Silence from Audio Online","Fix Sound Playing in Only One Ear (Both Ears Audio Fix)","Slow Down or Speed Up a Song Online (Slowed + Reverb)","Repeat a Song, Beat or Mantra Multiple Times into One MP3"]}]}</script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
 <body>
@@ -66,12 +66,168 @@
               <span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
             <div id="hero-eyebrow" class="hero-eyebrow"></div>
-            <h1 id="hero-heading" class="hero-heading"></h1>
-            <p id="hero-lead" class="hero-lead"></p>
+            <h1 id="hero-heading" class="hero-heading">Remove Voice or Music from Songs, Cut Audio &amp; Convert to MP3</h1>
+            <p id="hero-lead" class="hero-lead">Remove the singer&#39;s voice from any song, remove background music to hear only the voice, convert WhatsApp voice notes &amp; videos to MP3, cut song parts, and mix dance medleys—privately in your browser.</p>
           </div>
 
           <div id="category-filter" class="category-filter"></div>
-          <div id="tools-bento-grid" class="tools-bento-grid"></div>
+          <div id="tools-bento-grid" class="tools-bento-grid">
+      <a href="/multi-part-mp3-cutter" class="tool-bento-card" data-open-tool="cutter" data-tone="blue" data-idx="0">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Multi-Part</span>
+          </div>
+          <h2 class="tool-card-title">Cut &amp; Join Song Parts</h2>
+          <p class="tool-card-desc">Pick one or several favorite parts from a song or recording—join them into 1 smooth MP3 or save separate clips.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, OPUS, M4A, WAV</span>
+        </div>
+      </a>
+      <a href="/dance-song-mashup-maker" class="tool-bento-card" data-open-tool="medley" data-tone="blue" data-idx="1">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Sangeet &amp; Dance</span>
+          </div>
+          <h2 class="tool-card-title">Mix Songs for Dance</h2>
+          <p class="tool-card-desc">Combine the best parts of multiple songs into one smooth dance or Sangeet performance track with even volume.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>Combine 2+ MP3, MP4, M4A, or WAV files</span>
+        </div>
+      </a>
+      <a href="/whatsapp-opus-to-mp3" class="tool-bento-card" data-open-tool="opus" data-tone="teal" data-idx="2">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Voice Notes</span>
+          </div>
+          <h2 class="tool-card-title">WhatsApp Voice to MP3</h2>
+          <p class="tool-card-desc">Turn WhatsApp voice messages (.opus) into regular MP3 files that play everywhere—privately on your phone or laptop.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>OPUS, OGG, WAPTT voice notes</span>
+        </div>
+      </a>
+      <a href="/vocal-remover-karaoke-maker" class="tool-bento-card" data-open-tool="karaoke" data-tone="amber" data-idx="3">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Music Only</span>
+          </div>
+          <h2 class="tool-card-title">Remove Voice from Song</h2>
+          <p class="tool-card-desc">Remove the singer&#39;s voice from any song so you get just the background music and beats for karaoke or practice.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>Stereo MP3, WAV, FLAC, M4A, MP4</span>
+        </div>
+      </a>
+      <a href="/extract-vocals-remove-music" class="tool-bento-card" data-open-tool="vocals" data-tone="amber" data-idx="4">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Voice Only</span>
+          </div>
+          <h2 class="tool-card-title">Remove Music from Song</h2>
+          <p class="tool-card-desc">Remove or lower background music from songs, videos, and recordings so you hear only the singing or speaking voice.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, WAV, M4A, OPUS</span>
+        </div>
+      </a>
+      <a href="/mp4-video-to-mp3" class="tool-bento-card" data-open-tool="mp4" data-tone="teal" data-idx="5">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">MP4 / MOV</span>
+          </div>
+          <h2 class="tool-card-title">Video to MP3 Audio</h2>
+          <p class="tool-card-desc">Save just the music or voice from any video file as a clear MP3 in seconds—without uploading large videos.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP4, MOV, WEBM, M4V videos</span>
+        </div>
+      </a>
+      <a href="/iphone-m4a-to-mp3" class="tool-bento-card" data-open-tool="m4a" data-tone="teal" data-idx="6">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Voice Memos</span>
+          </div>
+          <h2 class="tool-card-title">Voice Recording to MP3</h2>
+          <p class="tool-card-desc">Turn iPhone Voice Memos (.m4a) and WAV recordings into standard MP3 files that upload and play anywhere.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>M4A, WAV, AAC, FLAC</span>
+        </div>
+      </a>
+      <a href="/compress-mp3-size" class="tool-bento-card" data-open-tool="compress" data-tone="teal" data-idx="7">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Under 5–25 MB</span>
+          </div>
+          <h2 class="tool-card-title">Make Audio File Smaller</h2>
+          <p class="tool-card-desc">Shrink large audio files so they easily send on email, WhatsApp, Discord, or strict website upload forms.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, WAV, M4A, MP4, OPUS</span>
+        </div>
+      </a>
+      <a href="/mp3-volume-booster" class="tool-bento-card" data-open-tool="booster" data-tone="amber" data-idx="8">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Up to 350%</span>
+          </div>
+          <h2 class="tool-card-title">Make Quiet Audio Louder</h2>
+          <p class="tool-card-desc">Boost low-volume voice notes, class lectures, interviews, and songs up to 350% louder without crackling.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, OPUS, MP4, WAV</span>
+        </div>
+      </a>
+      <a href="/remove-silence-from-audio" class="tool-bento-card" data-open-tool="silence" data-tone="amber" data-idx="9">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Auto-Trim</span>
+          </div>
+          <h2 class="tool-card-title">Remove Long Pauses</h2>
+          <p class="tool-card-desc">Cut out long empty pauses from lectures, meetings, and voice recordings automatically while keeping speech natural.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, OPUS, MP4, WAV</span>
+        </div>
+      </a>
+      <a href="/fix-one-ear-audio-mono" class="tool-bento-card" data-open-tool="mono" data-tone="amber" data-idx="10">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Both Ears Fix</span>
+          </div>
+          <h2 class="tool-card-title">Fix One-Ear Sound</h2>
+          <p class="tool-card-desc">Fix audio or video recordings where sound only plays in the left or right earphone so both ears play evenly.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, M4A, WAV</span>
+        </div>
+      </a>
+      <a href="/slowed-and-reverb-maker" class="tool-bento-card" data-open-tool="speed" data-tone="amber" data-idx="11">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Slowed + Reverb</span>
+          </div>
+          <h2 class="tool-card-title">Change Song Speed &amp; Reverb</h2>
+          <p class="tool-card-desc">Make aesthetic slowed + reverb songs, slow down fast music for dance practice, or speed up long lectures.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, WAV, MP4</span>
+        </div>
+      </a>
+      <a href="/audio-looper" class="tool-bento-card" data-open-tool="looper" data-tone="blue" data-idx="12">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">2× to 15× Loop</span>
+          </div>
+          <h2 class="tool-card-title">Repeat Song or Mantra</h2>
+          <p class="tool-card-desc">Repeat any short song clip, chant, devotional mantra, or beat up to 15 times into one continuous MP3.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, WAV, OPUS, MP4</span>
+        </div>
+      </a></div>
 
           <article class="home-guide" aria-labelledby="guide-title">
             <header class="guide-header">
@@ -374,7 +530,7 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <div id="footer-copy"></div>
-      <div id="footer-links" class="footer-links"></div>
+      <div id="footer-links" class="footer-links"><a href="/privacy" data-legal-id="privacy">Privacy Policy</a><a href="/terms" data-legal-id="terms">Terms of Service</a><a href="/about" data-legal-id="about">About Us</a><a href="/contact" data-legal-id="contact">Contact Us</a></div>
     </div>
   </footer>
 

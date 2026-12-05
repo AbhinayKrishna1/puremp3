@@ -13,10 +13,13 @@ export function openProModal(customHint) {
 }
 
 export async function handleProActivation() {
-  const key = $('pro-key-input').value.trim().toUpperCase();
+  const inputEl = $('pro-key-input');
+  const btn = $('pro-activate-btn');
+  const key = inputEl.value.trim().toUpperCase();
   const msg = $('pro-feedback-msg');
   if (!key) return;
 
+  btn.disabled = true;
   try {
     const data = await activateLicense(key);
     localStorage.setItem(STORAGE_KEYS.proToken, data.token);
@@ -28,6 +31,8 @@ export async function handleProActivation() {
     deactivateProUI();
     msg.className = 'text-xs text-danger';
     msg.textContent = `Unable to activate Pro: ${error.message}`;
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -45,27 +50,36 @@ export function openLegal(pageId) {
   if (page.isContactForm) {
     body.innerHTML = `
       <form id="contact-form" class="stack-sm">
-        <input id="c-name" type="text" class="input-field" placeholder="Your Name" required />
-        <input id="c-email" type="email" class="input-field" placeholder="Your Email Address" required />
-        <textarea id="c-msg" class="input-field" rows="4" placeholder="Feature request, feedback, or inquiry..." required></textarea>
-        <button type="submit" class="btn btn-primary">Send Message</button>
+        <input id="c-name" type="text" class="input-field" placeholder="Your Name" maxlength="120" required />
+        <input id="c-email" type="email" class="input-field" placeholder="Your Email Address" maxlength="160" required />
+        <textarea id="c-msg" class="input-field" rows="4" placeholder="Feature request, feedback, or inquiry..." maxlength="4000" required></textarea>
+        <button id="c-submit-btn" type="submit" class="btn btn-primary">Send Message</button>
         <div id="c-status" class="text-xs"></div>
       </form>
     `;
     $('contact-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const st = $('c-status');
+      const submitBtn = $('c-submit-btn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+      st.className = 'text-xs text-muted';
+      st.textContent = 'Sending your message...';
       try {
         const data = await requestJSON('/api/contact', {
-          name: $('c-name').value,
-          email: $('c-email').value,
-          message: $('c-msg').value,
+          name: $('c-name').value.trim(),
+          email: $('c-email').value.trim(),
+          message: $('c-msg').value.trim(),
         });
-        st.className = 'text-xs text-success';
+        st.className = 'text-xs text-success font-semibold';
         st.textContent = data.message;
+        $('contact-form').reset();
       } catch (error) {
         st.className = 'text-xs text-danger';
         st.textContent = `Message not sent: ${error.message}`;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Message';
       }
     });
   } else {

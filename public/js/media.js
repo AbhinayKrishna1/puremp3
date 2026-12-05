@@ -4,9 +4,16 @@ import { requireProAccess } from './backend.js';
 import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 
+let activePreviewTag = null;
+let currentDecodeId = 0;
+
 export async function handleSelectedFiles(fileList) {
   if (!fileList || !fileList.length) return;
   hideError();
+  global.PureAudioEngine.stopPreview();
+  const resPlayer = $('result-audio-player');
+  if (resPlayer && typeof resPlayer.pause === 'function' && !resPlayer.paused) resPlayer.pause();
+  $('result-panel').classList.add('hidden');
 
   const arr = Array.from(fileList);
   if (
@@ -20,8 +27,10 @@ export async function handleSelectedFiles(fileList) {
     state.files = arr;
   }
 
+  const decodeId = ++currentDecodeId;
   const primary = state.files[0];
   state.decodedBuffer = null;
+  state.cachedStems = null;
   $('loaded-filename').textContent =
     state.files.length > 1 ? `${primary.name} (+${state.files.length - 1} more)` : primary.name;
 
@@ -39,8 +48,9 @@ export async function handleSelectedFiles(fileList) {
     $('loaded-file-panel').classList.remove('hidden');
 
     const buffer = await global.PureAudioEngine.decodeMediaFile(primary, (status) => {
-      $('loaded-meta').textContent = status;
+      if (decodeId === currentDecodeId) $('loaded-meta').textContent = status;
     });
+    if (decodeId !== currentDecodeId) return;
     state.decodedBuffer = buffer;
 
     const durStr = global.PureAudioEngine.formatDuration(buffer.duration);
@@ -60,6 +70,7 @@ export async function handleSelectedFiles(fileList) {
     drawWaveform();
     updateInspectorSummary();
   } catch (err) {
+    if (decodeId !== currentDecodeId) return;
     $('dropzone').classList.remove('hidden');
     $('loaded-file-panel').classList.add('hidden');
     showError(err.message || 'Unable to decode selected file.');
@@ -162,7 +173,7 @@ export function renderClipsList() {
             <label>End Time</label>
             <input type="text" class="time-input tabular" value="${escapeHTML(c.end)}" data-clip-id="${c.id}" data-field="end" />
           </div>
-          <span class="text-xs text-muted tabular">
+          <span class="text-xs text-muted tabular" data-clip-dur="${c.id}">
             (${dur.toFixed(1).replace(/\.0$/, '')}s${maxDur && e > maxDur ? ' • clamped' : ''})
           </span>
         </div>
@@ -181,17 +192,25 @@ export function renderClipsList() {
     .join('');
 
   list.querySelectorAll('input[data-clip-id]').forEach((inp) => {
-    inp.addEventListener('change', () => {
+    const syncClipValue = (rerender) => {
       const id = Number(inp.getAttribute('data-clip-id'));
       const field = inp.getAttribute('data-field');
       const target = state.clips.find((x) => x.id === id);
-      if (target) {
-        target[field] = inp.value;
-        renderClipsList();
-        drawWaveform();
-        updateInspectorSummary();
+      if (!target) return;
+      target[field] = inp.value;
+      const durBadge = list.querySelector(`[data-clip-dur="${id}"]`);
+      if (durBadge) {
+        const s = global.PureAudioEngine.parseTimestamp(target.start, 0);
+        const e = global.PureAudioEngine.parseTimestamp(target.end, 0);
+        const d = Math.max(0, e - s);
+        durBadge.textContent = `(${d.toFixed(1).replace(/\.0$/, '')}s${maxDur && e > maxDur ? ' • clamped' : ''})`;
       }
-    });
+      drawWaveform();
+      updateInspectorSummary();
+      if (rerender) renderClipsList();
+    };
+    inp.addEventListener('input', () => syncClipValue(false));
+    inp.addEventListener('change', () => syncClipValue(true));
   });
 
   list.querySelectorAll('[data-preview-clip]').forEach((btn) => {
@@ -201,12 +220,25 @@ export function renderClipsList() {
         return;
       }
       const id = Number(btn.getAttribute('data-preview-clip'));
+      const tag = `clip:${id}`;
+      if (activePreviewTag === tag && global.PureAudioEngine.isPreviewPlaying()) {
+        global.PureAudioEngine.stopPreview();
+        return;
+      }
       const clip = state.clips.find((x) => x.id === id);
       if (!clip) return;
       const s = global.PureAudioEngine.parseTimestamp(clip.start, 0);
       const e = global.PureAudioEngine.parseTimestamp(clip.end, state.decodedBuffer.duration);
-      btn.textContent = '⏹ Playing...';
+      if (e <= s + 0.05) {
+        showError('End Time must be greater than Start Time to preview this part.');
+        return;
+      }
+      hideError();
+      global.PureAudioEngine.stopPreview();
+      activePreviewTag = tag;
+      btn.textContent = '⏹ Stop';
       global.PureAudioEngine.playBufferSegment(state.decodedBuffer, s, e, () => {
+        if (activePreviewTag === tag) activePreviewTag = null;
         btn.textContent = '▶ Hear Part';
       });
     });
@@ -216,6 +248,9 @@ export function renderClipsList() {
     btn.addEventListener('click', () => {
       const id = Number(btn.getAttribute('data-remove-clip'));
       if (state.clips.length > 1) {
+        if (activePreviewTag === `clip:${id}`) {
+          global.PureAudioEngine.stopPreview();
+        }
         state.clips = state.clips.filter((x) => x.id !== id);
         renderClipsList();
         drawWaveform();
@@ -314,23 +349,38 @@ export function renderMedleyList() {
     .join('');
 
   list.querySelectorAll('[data-medley-id]').forEach((inp) => {
-    inp.addEventListener('change', () => {
+    const syncMedleyInput = () => {
       const id = Number(inp.getAttribute('data-medley-id'));
       const f = inp.getAttribute('data-mfield');
       const song = state.medleySongs.find((s) => s.id === id);
       if (song) song[f] = inp.value;
-    });
+    };
+    inp.addEventListener('input', syncMedleyInput);
+    inp.addEventListener('change', syncMedleyInput);
   });
 
   list.querySelectorAll('[data-medley-play]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = Number(btn.getAttribute('data-medley-play'));
+      const tag = `medley:${id}`;
+      if (activePreviewTag === tag && global.PureAudioEngine.isPreviewPlaying()) {
+        global.PureAudioEngine.stopPreview();
+        return;
+      }
       const song = state.medleySongs.find((s) => s.id === id);
       if (!song) return;
       const s = global.PureAudioEngine.parseTimestamp(song.start, 0);
       const e = global.PureAudioEngine.parseTimestamp(song.end, song.buffer.duration);
+      if (e <= s + 0.05) {
+        showError('End ("To") time must be greater than Start ("From") time.');
+        return;
+      }
+      hideError();
+      global.PureAudioEngine.stopPreview();
+      activePreviewTag = tag;
       btn.textContent = '⏹ Stop';
       global.PureAudioEngine.playBufferSegment(song.buffer, s, e, () => {
+        if (activePreviewTag === tag) activePreviewTag = null;
         btn.textContent = '▶ Preview';
       });
     });
@@ -339,6 +389,9 @@ export function renderMedleyList() {
   list.querySelectorAll('[data-medley-del]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = Number(btn.getAttribute('data-medley-del'));
+      if (activePreviewTag === `medley:${id}`) {
+        global.PureAudioEngine.stopPreview();
+      }
       state.medleySongs = state.medleySongs.filter((s) => s.id !== id);
       renderMedleyList();
       updateInspectorSummary();

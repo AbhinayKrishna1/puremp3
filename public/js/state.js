@@ -34,6 +34,9 @@ export const state = {
   loopCount: 3,
   vocalRemoveMode: 'balanced',
   vocalIsolateMode: 'singing',
+  vocalVolumePct: 0,
+  musicVolumePct: 100,
+  cachedStems: null,
 
   mainDownloadBlob: null,
   mainDownloadFilename: '',

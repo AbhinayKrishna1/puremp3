@@ -66,7 +66,7 @@ export function escapeHTML(value) {
   })[char]);
 }
 
-export async function applyActiveToolDSP(buffer) {
+export async function applyActiveToolDSP(buffer, onDspProgress = null) {
   const id = state.activeTool.id;
   if (id === 'booster') return global.PureAudioEngine.applyVolumeBoost(buffer, state.volumeMultiplier);
   if (id === 'silence') return await global.PureAudioEngine.removeDeadSilence(buffer, state.minSilenceSec);
@@ -75,8 +75,16 @@ export async function applyActiveToolDSP(buffer) {
     return await global.PureAudioEngine.applySpeedAndReverb(buffer, state.playbackRate, state.reverbAmount);
   }
   if (id === 'looper') return await global.PureAudioEngine.loopAudioBuffer(buffer, state.loopCount);
-  if (id === 'karaoke') return global.PureAudioEngine.removeVocalsKaraoke(buffer, state.vocalRemoveMode);
-  if (id === 'vocals') return global.PureAudioEngine.isolateVocalsRemoveMusic(buffer, state.vocalIsolateMode);
+  if (id === 'karaoke' || id === 'vocals') {
+    let stems =
+      state.cachedStems && state.cachedStems.sourceBuffer === buffer ? state.cachedStems : null;
+    if (!stems) {
+      const separated = await global.PureAudioEngine.separateVocalAndMusicStems(buffer, onDspProgress);
+      stems = { sourceBuffer: buffer, ...separated };
+      if (buffer === state.decodedBuffer) state.cachedStems = stems;
+    }
+    return global.PureAudioEngine.mixSeparatedStems(stems, state.vocalVolumePct, state.musicVolumePct);
+  }
   return buffer;
 }
 
@@ -91,7 +99,7 @@ export function computeTargetBitrate(durationSec) {
 
   const maxBits = state.compressTargetMB * 8 * 1024 * 1024 * 0.92;
   const rawKbps = Math.floor(maxBits / Math.max(1, durationSec) / 1000);
-  const candidateTiers = [...configuredBitrates, 96, 64, 48].sort((a, b) => b - a);
+  const candidateTiers = [...new Set([...configuredBitrates, 160, 112, 96, 80, 64, 48, 32])].sort((a, b) => b - a);
   const chosen = candidateTiers.find((k) => k <= rawKbps) || candidateTiers[candidateTiers.length - 1];
   return { kbps: chosen, forceMono: chosen <= 64 };
 }
@@ -99,6 +107,8 @@ export function computeTargetBitrate(durationSec) {
 export async function runProcessingPipeline() {
   hideError();
   global.PureAudioEngine.stopPreview();
+  const resPlayer = $('result-audio-player');
+  if (resPlayer && typeof resPlayer.pause === 'function' && !resPlayer.paused) resPlayer.pause();
   revokeOldUrls();
   $('result-panel').classList.add('hidden');
   $('separate-downloads-list').classList.add('hidden');
@@ -264,18 +274,24 @@ export async function runProcessingPipeline() {
       return;
     }
 
-    setProgress(15, `Processing audio with ${state.activeTool.shortName}...`);
-    const processed = await applyActiveToolDSP(state.decodedBuffer);
+    setProgress(10, `Processing audio with ${state.activeTool.shortName}...`);
+    const processed = await applyActiveToolDSP(state.decodedBuffer, (dspPct) => {
+      setProgress(10 + dspPct * 0.4, `Separating frequencies (${dspPct}%)...`);
+    });
     const { kbps, forceMono } = computeTargetBitrate(processed.duration);
 
     const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono, (p) =>
-      setProgress(25 + p * 0.75, `Encoding ${kbps} kbps MP3 (${p}%)...`)
+      setProgress(50 + p * 0.5, `Encoding ${kbps} kbps MP3 (${p}%)...`)
     );
 
     let extraNote = '';
     if (state.activeTool.id === 'silence') {
       const savedSec = Math.max(0, origDuration - processed.duration);
       extraNote = ` • Saved ${global.PureAudioEngine.formatDuration(savedSec)} of silence!`;
+    } else if (state.activeTool.id === 'karaoke' || state.activeTool.id === 'vocals') {
+      extraNote = processed.isTrueStereoMix === false
+        ? ' • Mono Harmonic Separation'
+        : ' • Stereo Spectral Separation';
     }
 
     presentFinalResult({

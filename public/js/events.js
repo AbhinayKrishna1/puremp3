@@ -37,15 +37,18 @@ export function bindEvents() {
     dz.classList.remove('drag-over');
     handleSelectedFiles(e.dataTransfer.files);
   });
-  fileInput.addEventListener('change', (e) => handleSelectedFiles(e.target.files));
+  fileInput.addEventListener('change', async (e) => {
+    const selected = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (selected.length) await handleSelectedFiles(selected);
+  });
 
   $('preview-full-btn').addEventListener('click', () => {
     if (!state.decodedBuffer) return;
-    if (state.isPlayingFull) {
+    if (state.isPlayingFull && global.PureAudioEngine.isPreviewPlaying()) {
       global.PureAudioEngine.stopPreview();
-      state.isPlayingFull = false;
-      $('preview-full-btn').textContent = '▶ Play';
     } else {
+      global.PureAudioEngine.stopPreview();
       state.isPlayingFull = true;
       $('preview-full-btn').textContent = '⏹ Stop';
       global.PureAudioEngine.playBufferSegment(state.decodedBuffer, 0, state.decodedBuffer.duration, () => {
@@ -54,6 +57,60 @@ export function bindEvents() {
       });
     }
   });
+
+  // Interactive click/drag range selection directly on the waveform canvas
+  const wfCanvas = $('waveform-canvas');
+  if (wfCanvas) {
+    let dragStartRatio = null;
+    const ratioFromEvent = (ev) => {
+      const rect = wfCanvas.getBoundingClientRect();
+      if (!rect.width) return 0;
+      return Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    };
+
+    wfCanvas.addEventListener('pointerdown', (ev) => {
+      if (!state.decodedBuffer) return;
+      dragStartRatio = ratioFromEvent(ev);
+      if (wfCanvas.setPointerCapture) wfCanvas.setPointerCapture(ev.pointerId);
+    });
+
+    wfCanvas.addEventListener('pointermove', (ev) => {
+      if (dragStartRatio === null || !state.decodedBuffer) return;
+      const curRatio = ratioFromEvent(ev);
+      if (Math.abs(curRatio - dragStartRatio) > 0.02) {
+        const dur = state.decodedBuffer.duration;
+        const a = Math.min(dragStartRatio, curRatio) * dur;
+        const b = Math.max(dragStartRatio, curRatio) * dur;
+        if (state.trimMode !== 'clips') {
+          state.trimMode = 'clips';
+          $('mode-full-btn').classList.remove('active');
+          $('mode-clips-btn').classList.add('active');
+          $('clips-editor').classList.remove('hidden');
+        }
+        if (!state.clips.length) {
+          state.clips.push({ id: state.nextClipId++, start: '0:00', end: global.PureAudioEngine.formatDuration(dur) });
+        }
+        state.clips[0].start = global.PureAudioEngine.formatDuration(a);
+        state.clips[0].end = global.PureAudioEngine.formatDuration(Math.max(a + 1, b));
+        drawWaveform();
+      }
+    });
+
+    const finishWaveDrag = (ev) => {
+      if (dragStartRatio === null || !state.decodedBuffer) return;
+      const endRatio = ratioFromEvent(ev);
+      const moved = Math.abs(endRatio - dragStartRatio) > 0.02;
+      dragStartRatio = null;
+      if (moved) {
+        renderClipsList();
+        updateInspectorSummary();
+      }
+    };
+    wfCanvas.addEventListener('pointerup', finishWaveDrag);
+    wfCanvas.addEventListener('pointercancel', () => {
+      dragStartRatio = null;
+    });
+  }
 
   $('mode-full-btn').addEventListener('click', () => {
     state.trimMode = 'full';
@@ -96,7 +153,39 @@ export function bindEvents() {
   });
 
   $('add-medley-song-btn').addEventListener('click', () => $('medley-file-input').click());
-  $('medley-file-input').addEventListener('change', (e) => handleMedleyFiles(e.target.files));
+  $('medley-file-input').addEventListener('change', async (e) => {
+    const selected = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (selected.length) await handleMedleyFiles(selected);
+  });
+
+  const medleyArea = $('medley-area');
+  if (medleyArea) {
+    medleyArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      const emptyDz = $('medley-empty-dz');
+      if (emptyDz) emptyDz.classList.add('drag-over');
+    });
+    medleyArea.addEventListener('dragleave', () => {
+      const emptyDz = $('medley-empty-dz');
+      if (emptyDz) emptyDz.classList.remove('drag-over');
+    });
+    medleyArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const emptyDz = $('medley-empty-dz');
+      if (emptyDz) emptyDz.classList.remove('drag-over');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleMedleyFiles(e.dataTransfer.files);
+      }
+    });
+  }
+
+  const resultPlayer = $('result-audio-player');
+  if (resultPlayer) {
+    resultPlayer.addEventListener('play', () => {
+      global.PureAudioEngine.stopPreview();
+    });
+  }
 
   $('convert-action-btn').addEventListener('click', () => runProcessingPipeline());
   $('download-main-btn').addEventListener('click', () => {
@@ -105,14 +194,45 @@ export function bindEvents() {
     }
   });
   $('reset-workspace-btn').addEventListener('click', () => {
+    global.PureAudioEngine.stopPreview();
+    if (resultPlayer && !resultPlayer.paused) resultPlayer.pause();
+    if (resultPlayer) resultPlayer.removeAttribute('src');
     $('result-panel').classList.add('hidden');
+    $('error-banner').classList.add('hidden');
+    state.files = [];
+    state.decodedBuffer = null;
+    state.cachedStems = null;
+    $('loaded-file-panel').classList.add('hidden');
+    $('dropzone').classList.remove('hidden');
+    updateInspectorSummary();
     global.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   $('pro-header-btn').addEventListener('click', () => openProModal());
   $('pro-modal-close').addEventListener('click', () => $('pro-modal').classList.add('hidden'));
   $('pro-activate-btn').addEventListener('click', () => handleProActivation());
+  $('pro-key-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleProActivation();
+    }
+  });
   $('legal-modal-close').addEventListener('click', () => $('legal-modal').classList.add('hidden'));
+
+  for (const modalId of ['pro-modal', 'legal-modal']) {
+    const backdrop = $(modalId);
+    if (backdrop) {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.add('hidden');
+      });
+    }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('pro-modal').classList.add('hidden');
+      $('legal-modal').classList.add('hidden');
+    }
+  });
 
   if (global.ResizeObserver && $('waveform-canvas')) {
     const ro = new global.ResizeObserver(() => drawWaveform());
