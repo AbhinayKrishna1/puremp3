@@ -3,7 +3,7 @@ import { drawWaveform, renderTrimModeUI, renderMedleyList } from './media.js';
 import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 import { refreshSlidingPills } from './hover-fx.js';
-import { separateStemsSmart } from './ai-vocal-client.js';
+import { separateStemsSmart, fetchAiQuotaStatus } from './ai-vocal-client.js';
 
 let searchQuery = '';
 
@@ -704,11 +704,25 @@ export function renderToolSpecificControls() {
     ];
 
     const fmtSec = (s) => global.PureAudioEngine.formatDuration(Math.max(0, Math.floor(s || 0)));
+    const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
+    const defaultLimMins = state.isPro
+      ? Number(proCfg.proAiMinutesPerDay) || 50
+      : Number(proCfg.freeAiMinutesPerDay) || 10;
+
+    const formatQuotaLabel = (q) => {
+      if (!q) return `Daily AI Quota: ${defaultLimMins} mins/day (${state.isPro ? 'Pro' : 'Free'})`;
+      const remM = (Math.max(0, q.remaining_sec) / 60).toFixed(1).replace(/\.0$/, '');
+      const limM = Math.round(q.limit_sec / 60);
+      return `${q.is_pro ? 'Pro' : 'Free'} AI Quota: ${remM} / ${limM} mins left today`;
+    };
 
     box.innerHTML = `
       <div class="mixer-header">
         <div>
-          <div class="mixer-title">Music &amp; Voice Volume</div>
+          <div class="row-wrap">
+            <span class="mixer-title">Music &amp; Voice Volume</span>
+            <span id="ai-quota-badge" class="tool-card-badge popular tabular">${escapeHTML(formatQuotaLabel(state.aiQuota))}</span>
+          </div>
           <div id="stem-live-hint" class="mixer-sub">Slide to set how much Music and Voice you want in your output MP3</div>
         </div>
         <button id="play-live-stems-btn" type="button" class="btn btn-sm btn-primary">▶ Listen Preview</button>
@@ -765,6 +779,11 @@ export function renderToolSpecificControls() {
     const seekSlider = box.querySelector('#mixer-seek-slider');
     const curTimeEl = box.querySelector('#mixer-cur-time');
     const endTimeEl = box.querySelector('#mixer-end-time');
+    const quotaBadge = box.querySelector('#ai-quota-badge');
+
+    fetchAiQuotaStatus().then((q) => {
+      if (q && quotaBadge) quotaBadge.textContent = formatQuotaLabel(q);
+    });
 
     let lastNonZeroVoice = state.vocalVolumePct > 0 ? state.vocalVolumePct : 100;
     let lastNonZeroMusic = state.musicVolumePct > 0 ? state.musicVolumePct : 100;
@@ -968,6 +987,7 @@ export function renderToolSpecificControls() {
           });
           $('progress-panel').classList.add('hidden');
           state.cachedStems = { sourceBuffer: state.decodedBuffer, ...separated };
+          if (state.aiQuota && quotaBadge) quotaBadge.textContent = formatQuotaLabel(state.aiQuota);
         }
         playLiveBtn.disabled = false;
         if (liveHint) {

@@ -1,15 +1,91 @@
 /**
- * Main-thread client for In-Browser Neural Vocal & Music Separation (UVR MDX-Net).
- * Runs Kim_Vocal_2 ONNX inside a dedicated Web Worker, resamples cleanly via native
- * OfflineAudioContext when needed, and derives Music = Original - Voice sample-accurately.
- * Gracefully falls back to built-in DSP when offline or in headless test environments.
+ * Main-thread client for Studio AI Vocal & Music Separation.
+ * - Primary: Fast ~5s Serverless NVIDIA T4 GPU API (Modal.com) with server-enforced
+ *   10 mins/day Free & 50 mins/day Pro daily quotas.
+ * - Automatic Fallback: Local In-Browser Worker / DSP when cloudEndpointUrl is not yet set
+ *   or in offline unit test environments.
  */
 
-import { global, state } from './state.js';
+import { global, STORAGE_KEYS, state } from './state.js';
+import { openProModal } from './dialogs.js';
 
 let sharedWorker = null;
 let nextJobId = 1;
 const pendingJobs = new Map();
+
+export class AiQuotaError extends Error {
+  constructor(message, isPro = false) {
+    super(message);
+    this.name = 'AiQuotaError';
+    this.isQuotaError = true;
+    this.isPro = isPro;
+  }
+}
+
+export async function fetchAiQuotaStatus() {
+  if (typeof global.fetch !== 'function' || !global.location) return null;
+  try {
+    const token = (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.proToken)) || '';
+    const res = await global.fetch('/api/ai/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.ok) {
+      state.aiQuota = data;
+      return data;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function authorizeAiQuota(durationSec) {
+  if (typeof global.fetch !== 'function' || !global.location) return { ticket: '' };
+  const token = (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.proToken)) || '';
+  let res;
+  try {
+    res = await global.fetch('/api/ai/authorize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ duration_sec: Math.max(1, Math.round(durationSec)), token }),
+    });
+  } catch (_) {
+    // Offline static preview without /api backend
+    return { ticket: '' };
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (_) {
+    data = null;
+  }
+
+  if (res.status === 402 && data && data.quota_exceeded) {
+    state.aiQuota = data;
+    openProModal(data.error);
+    throw new AiQuotaError(data.error || 'Daily free AI limit reached. Unlock Pro Pass for 50 mins/day!', false);
+  }
+  if (res.status === 429 && data && data.quota_exceeded) {
+    state.aiQuota = data;
+    throw new AiQuotaError(data.error || 'Daily 50-minute Pro AI quota reached (resets at midnight UTC).', true);
+  }
+  if (!res.ok) {
+    throw new Error((data && data.error) || `Quota check failed (${res.status})`);
+  }
+
+  if (data) state.aiQuota = data;
+  return { ticket: (data && data.ticket) || '' };
+}
+
+function resolveCloudSeparateUrl(aiCfg) {
+  const raw = String((aiCfg && aiCfg.cloudEndpointUrl) || '').trim();
+  if (!raw) return '';
+  const trimmed = raw.replace(/\/+$/, '');
+  return trimmed.endsWith('/separate') ? trimmed : `${trimmed}/separate`;
+}
 
 function getOrCreateWorker() {
   if (sharedWorker) return sharedWorker;
@@ -59,6 +135,39 @@ export function abortActiveAiWorker() {
   sharedWorker = null;
 }
 
+function isMobileClient() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+async function acquireScreenWakeLock() {
+  let sentinel = null;
+  let active = true;
+  const requestLock = async () => {
+    try {
+      if (active && typeof navigator !== 'undefined' && navigator.wakeLock && document.visibilityState === 'visible') {
+        sentinel = await navigator.wakeLock.request('screen');
+      }
+    } catch (_) {}
+  };
+  await requestLock();
+  const onVis = () => {
+    if (active && document.visibilityState === 'visible') requestLock();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVis);
+  }
+  return async () => {
+    active = false;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVis);
+    }
+    try {
+      if (sentinel) await sentinel.release();
+    } catch (_) {}
+  };
+}
+
 async function resampleAudioBuffer(buffer, targetSampleRate) {
   if (buffer.sampleRate === targetSampleRate) return buffer;
   const OfflineCtx = global.OfflineAudioContext || global.webkitOfflineAudioContext;
@@ -101,42 +210,91 @@ function makeAudioBufferFromChannels(chL, chR, sampleRate, numChannels) {
   };
 }
 
-function isMobileClient() {
-  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-}
+async function separateViaCloudGpu(buffer, endpointUrl, ticket, onProgress) {
+  if (onProgress) onProgress(8, 'Compressing audio for fast Cloud GPU upload...');
+  const encoded = await global.PureAudioEngine.encodeAudioToMp3(buffer, 160, false, (p) => {
+    if (onProgress) onProgress(5 + Math.round(p * 0.2), `Preparing compact upload (${p}%)...`);
+  });
 
-async function acquireScreenWakeLock() {
-  let sentinel = null;
-  let active = true;
-  const requestLock = async () => {
-    try {
-      if (active && typeof navigator !== 'undefined' && navigator.wakeLock && document.visibilityState === 'visible') {
-        sentinel = await navigator.wakeLock.request('screen');
-      }
-    } catch (_) {}
-  };
-  await requestLock();
-  const onVis = () => {
-    if (active && document.visibilityState === 'visible') requestLock();
-  };
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVis);
+  if (onProgress) onProgress(30, 'Separating Voice & Music on Cloud GPU (~5–8 seconds)...');
+  const form = new FormData();
+  form.append('file', encoded.blob, 'input.mp3');
+
+  let pulsePct = 32;
+  const pulseTimer = setInterval(() => {
+    pulsePct = Math.min(86, pulsePct + 6);
+    if (onProgress) onProgress(pulsePct, 'Cloud GPU AI separating Voice & Music...');
+  }, 850);
+
+  let res;
+  try {
+    const headers = {};
+    if (ticket) headers['X-ASL-Ticket'] = ticket;
+    res = await global.fetch(endpointUrl, {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+  } finally {
+    clearInterval(pulseTimer);
   }
-  return async () => {
-    active = false;
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVis);
-    }
+
+  if (!res.ok) {
+    let detail = `Cloud GPU returned HTTP ${res.status}`;
     try {
-      if (sentinel) await sentinel.release();
+      const errJson = await res.json();
+      if (errJson && errJson.detail) detail = errJson.detail;
     } catch (_) {}
+    throw new Error(detail);
+  }
+
+  if (onProgress) onProgress(90, 'Downloading separated Voice & Music stems...');
+  const mp3Bytes = await res.arrayBuffer();
+  const dummyFile = new File([mp3Bytes], 'stems.mp3', { type: 'audio/mpeg' });
+  const decodedDual = await global.PureAudioEngine.decodeMediaFile(dummyFile, () => {});
+
+  const halfSamples = Math.floor(decodedDual.length / 2);
+  const outCh = Math.min(2, Math.max(1, decodedDual.numberOfChannels));
+  const vocL = decodedDual.getChannelData(0).slice(0, halfSamples);
+  const vocR = outCh >= 2 ? decodedDual.getChannelData(1).slice(0, halfSamples) : vocL;
+  const musL = decodedDual.getChannelData(0).slice(halfSamples, halfSamples * 2);
+  const musR = outCh >= 2 ? decodedDual.getChannelData(1).slice(halfSamples, halfSamples * 2) : musL;
+
+  const vocalBuffer = makeAudioBufferFromChannels(vocL, vocR, decodedDual.sampleRate, outCh);
+  const musicBuffer = makeAudioBufferFromChannels(musL, musR, decodedDual.sampleRate, outCh);
+
+  if (onProgress) onProgress(100, 'Cloud GPU AI separation complete!');
+  return {
+    vocalBuffer,
+    musicBuffer,
+    isAiSeparated: true,
+    isCloudGpu: true,
+    isTrueStereoMix: outCh >= 2,
   };
 }
 
 export async function separateStemsSmart(buffer, onProgress = null) {
   const aiCfg = state.config && state.config.audioDefaults && state.config.audioDefaults.aiVocalModel;
-  if (!aiCfg || !aiCfg.enabled || typeof global.Worker !== 'function') {
+  if (!aiCfg || !aiCfg.enabled) {
+    return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
+      if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
+    });
+  }
+
+  const cloudUrl = resolveCloudSeparateUrl(aiCfg);
+
+  // Enforce 10 min/day Free & 50 min/day Pro quota before running AI separation
+  const { ticket } = await authorizeAiQuota(buffer.duration);
+
+  if (cloudUrl && typeof global.fetch === 'function') {
+    try {
+      return await separateViaCloudGpu(buffer, cloudUrl, ticket, onProgress);
+    } catch (cloudErr) {
+      console.warn('Cloud GPU unavailable, falling back to on-device AI separator:', cloudErr);
+    }
+  }
+
+  if (typeof global.Worker !== 'function') {
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
     });
@@ -159,7 +317,6 @@ export async function separateStemsSmart(buffer, onProgress = null) {
         const hasTwo = resampled.numberOfChannels >= 2;
         const leftCopy = new Float32Array(resampled.getChannelData(0));
         const rightCopy = new Float32Array(hasTwo ? resampled.getChannelData(1) : resampled.getChannelData(0));
-        // Drop resampled reference immediately so mobile GC frees it before ONNX runs!
         resampled = null;
 
         const jobId = nextJobId++;
@@ -187,7 +344,6 @@ export async function separateStemsSmart(buffer, onProgress = null) {
       throw lastWorkerErr || new Error('AI vocal separation failed.');
     }
 
-    // On mobile phones, release the WASM worker RAM immediately after inference so MP3 encoding has full headroom!
     if (isMobileClient() && sharedWorker) {
       sharedWorker.terminate();
       sharedWorker = null;
@@ -206,7 +362,6 @@ export async function separateStemsSmart(buffer, onProgress = null) {
       vocalBuffer = await resampleAudioBuffer(vocalBuffer, buffer.sampleRate);
     }
 
-    // Exact residual subtraction: Music = Original - Voice (preserves 100% full-band instruments & bass!)
     const finalLen = buffer.length;
     const finalVocL = new Float32Array(finalLen);
     const finalVocR = outChannels >= 2 ? new Float32Array(finalLen) : finalVocL;
@@ -241,6 +396,7 @@ export async function separateStemsSmart(buffer, onProgress = null) {
       isTrueStereoMix: outChannels >= 2,
     };
   } catch (err) {
+    if (err && err.isQuotaError) throw err;
     console.warn('AI neural separator unavailable, falling back to local spectral engine:', err);
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);

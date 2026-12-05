@@ -12,6 +12,7 @@
 
 let edgeConversionsToday = 0;
 let edgeDayKey = '';
+const aiDailyUsageSec = new Map();
 
 function jsonResponse(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -187,6 +188,7 @@ export default {
     if (edgeDayKey !== todayUtc) {
       edgeDayKey = todayUtc;
       edgeConversionsToday = 0;
+      aiDailyUsageSec.clear();
     }
 
     if (request.method === 'GET') {
@@ -398,6 +400,85 @@ export default {
       }
       const verified = await verifySessionToken(body.token, signingSecret);
       return jsonResponse(200, { valid: Boolean(verified), ...(verified || {}) });
+    }
+
+    // 5. Daily AI Separation Minute Quota (10 mins/day Free, 50 mins/day Pro)
+    if (path === '/api/ai/status' || path === '/api/ai/authorize') {
+      const proCfg = await loadDynamicProConfig(request, env);
+      const freeMins = Number(proCfg.freeAiMinutesPerDay) || 10;
+      const proMins = Number(proCfg.proAiMinutesPerDay) || 50;
+
+      const signingSecret = await getSigningSecret(env);
+      const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
+      const verifiedPro = signingSecret && rawToken ? await verifySessionToken(rawToken, signingSecret) : null;
+      const isPro = Boolean(verifiedPro);
+
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'anon')
+        .split(',')[0]
+        .trim();
+      const bucketKey = isPro ? `pro:${rawToken.slice(-28)}` : `ip:${clientIp}`;
+      const limitSec = (isPro ? proMins : freeMins) * 60;
+      const usedSec = Number(aiDailyUsageSec.get(bucketKey) || 0);
+
+      if (path === '/api/ai/status') {
+        return jsonResponse(200, {
+          ok: true,
+          is_pro: isPro,
+          used_sec: Math.round(usedSec),
+          limit_sec: limitSec,
+          remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
+        });
+      }
+
+      const reqSec = Number(body.duration_sec);
+      if (!Number.isFinite(reqSec) || reqSec <= 0 || reqSec > 3300) {
+        return jsonResponse(400, { ok: false, error: 'Track duration must be between 1 second and 55 minutes.' });
+      }
+
+      if (usedSec + reqSec > limitSec) {
+        const remMins = (Math.max(0, limitSec - usedSec) / 60).toFixed(1);
+        if (!isPro) {
+          return jsonResponse(402, {
+            ok: false,
+            quota_exceeded: true,
+            is_pro: false,
+            used_sec: Math.round(usedSec),
+            limit_sec: limitSec,
+            remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
+            error: `Free daily AI limit (${freeMins} mins/day) reached (${remMins}m left today). Unlock Pro Pass for ${proMins} mins/day!`,
+          });
+        }
+        return jsonResponse(429, {
+          ok: false,
+          quota_exceeded: true,
+          is_pro: true,
+          used_sec: Math.round(usedSec),
+          limit_sec: limitSec,
+          remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
+          error: `Daily ${proMins}-minute Pro AI limit reached (${remMins}m left). Quota resets automatically at midnight UTC.`,
+        });
+      }
+
+      if (aiDailyUsageSec.size > 10000) aiDailyUsageSec.clear();
+      const nextUsed = usedSec + reqSec;
+      aiDailyUsageSec.set(bucketKey, nextUsed);
+
+      let ticket = '';
+      const modalSecret = cleanSecret(env.MODAL_API_SECRET);
+      if (modalSecret) {
+        const exp = Math.floor(Date.now() / 1000) + 300;
+        const sig = await hmacSha256Hex(modalSecret, `ASL-AI:${exp}`);
+        ticket = `${exp}.${sig}`;
+      }
+
+      return jsonResponse(200, {
+        ok: true,
+        is_pro: isPro,
+        used_sec: Math.round(nextUsed),
+        limit_sec: limitSec,
+        remaining_sec: Math.max(0, Math.round(limitSec - nextUsed)),
+        ticket,
+      });
     }
 
     return jsonResponse(404, { error: 'API endpoint not found' });

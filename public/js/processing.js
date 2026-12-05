@@ -294,6 +294,12 @@ export async function runProcessingPipeline() {
       const savedSec = Math.max(0, origDuration - processed.duration);
       extraNote = ` • Saved ${global.PureAudioEngine.formatDuration(savedSec)} of silence!`;
     } else if (state.activeTool.id === 'karaoke' || state.activeTool.id === 'vocals') {
+      const qb = $('ai-quota-badge');
+      if (qb && state.aiQuota) {
+        const remM = (Math.max(0, state.aiQuota.remaining_sec) / 60).toFixed(1).replace(/\.0$/, '');
+        const limM = Math.round(state.aiQuota.limit_sec / 60);
+        qb.textContent = `${state.aiQuota.is_pro ? 'Pro' : 'Free'} AI Quota: ${remM} / ${limM} mins left today`;
+      }
       if (processed.isAiSeparated) {
         extraNote = ' • Studio Neural AI Separation';
       } else {
