@@ -147,7 +147,8 @@
       "enabled": true,
       "id": "kim-vocal-2-mdx",
       "name": "Kim_Vocal_2 (UVR MDX-Net Neural AI)",
-      "onnxRuntimeMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.min.mjs",
+      "onnxRuntimeMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.mjs",
+      "onnxRuntimeFallbackMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.min.mjs",
       "onnxWasmBase": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/",
       "modelUrls": [
         "https://huggingface.co/Politrees/UVR_resources/resolve/main/MDXNet_models/Kim_Vocal_2.onnx",
@@ -160,7 +161,7 @@
       "dimF": 3072,
       "dimT": 256,
       "compensate": 1.009,
-      "chunkOverlap": 0.2
+      "chunkOverlap": 0.04
     }
   },
   "legalPages": [

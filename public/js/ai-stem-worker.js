@@ -145,8 +145,12 @@ async function ensureOnnxSession(modelCfg, postStatus) {
   }
 
   if (!ortModule) {
-    postStatus(2, 'Initializing WebAssembly AI Engine...');
-    ortModule = await import(modelCfg.onnxRuntimeMjs);
+    postStatus(2, 'Initializing GPU / WebAssembly AI Engine...');
+    try {
+      ortModule = await import(modelCfg.onnxRuntimeMjs);
+    } catch (_) {
+      ortModule = await import(modelCfg.onnxRuntimeFallbackMjs || modelCfg.onnxRuntimeMjs);
+    }
     ortModule.env.wasm.wasmPaths = modelCfg.onnxWasmBase;
     ortModule.env.wasm.numThreads = 1;
     ortModule.env.wasm.simd = true;
@@ -154,6 +158,29 @@ async function ensureOnnxSession(modelCfg, postStatus) {
 
   const modelBytes = await loadModelBytes(modelCfg, postStatus);
   postStatus(26, 'Preparing Neural Vocal Separator...');
+
+  let hasWebGpu = false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      const adapter = await navigator.gpu.requestAdapter();
+      hasWebGpu = Boolean(adapter);
+    }
+  } catch (_) {
+    hasWebGpu = false;
+  }
+
+  if (hasWebGpu) {
+    try {
+      cachedSession = await ortModule.InferenceSession.create(modelBytes, {
+        executionProviders: ['webgpu', 'wasm'],
+        graphOptimizationLevel: 'all',
+      });
+      cachedModelId = modelId;
+      return { ort: ortModule, session: cachedSession };
+    } catch (_) {
+      // Fall through cleanly to SIMD WASM if WebGPU provider fails on a specific mobile driver
+    }
+  }
 
   cachedSession = await ortModule.InferenceSession.create(modelBytes, {
     executionProviders: ['wasm'],
