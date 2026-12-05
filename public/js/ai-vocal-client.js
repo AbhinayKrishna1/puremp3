@@ -1,9 +1,8 @@
 /**
- * Main-thread client for Studio AI Vocal & Music Separation.
- * - Primary: Fast ~5s Serverless NVIDIA T4 GPU API (Modal.com) with server-enforced
- *   10 mins/day Free & 50 mins/day Pro daily quotas.
- * - Automatic Fallback: Local In-Browser Worker / DSP when cloudEndpointUrl is not yet set
- *   or in offline unit test environments.
+ * Main-thread client for In-Browser Studio AI Vocal & Music Separation (UVR MDX-Net).
+ * Enforces 10 mins/day Free & 50 mins/day Pro daily quotas via /api/ai/authorize,
+ * runs Kim_Vocal_2 ONNX inside a dedicated Web Worker with mobile Wake Lock & low-RAM cleanup,
+ * and derives Music = Original - Voice sample-accurately.
  */
 
 import { global, STORAGE_KEYS, state } from './state.js';
@@ -77,14 +76,6 @@ async function authorizeAiQuota(durationSec) {
   }
 
   if (data) state.aiQuota = data;
-  return { ticket: (data && data.ticket) || '' };
-}
-
-function resolveCloudSeparateUrl(aiCfg) {
-  const raw = String((aiCfg && aiCfg.cloudEndpointUrl) || '').trim();
-  if (!raw) return '';
-  const trimmed = raw.replace(/\/+$/, '');
-  return trimmed.endsWith('/separate') ? trimmed : `${trimmed}/separate`;
 }
 
 function getOrCreateWorker() {
@@ -210,101 +201,16 @@ function makeAudioBufferFromChannels(chL, chR, sampleRate, numChannels) {
   };
 }
 
-async function separateViaCloudGpu(buffer, endpointUrl, ticket, onProgress) {
-  if (onProgress) onProgress(8, 'Compressing audio for fast Cloud GPU upload...');
-  const encoded = await global.PureAudioEngine.encodeAudioToMp3(buffer, 160, false, (p) => {
-    if (onProgress) onProgress(5 + Math.round(p * 0.2), `Preparing compact upload (${p}%)...`);
-  });
-
-  if (onProgress) onProgress(25, 'Sending audio to NVIDIA Cloud GPU...');
-  const form = new FormData();
-  form.append('file', encoded.blob, 'input.mp3');
-
-  const startedAt = Date.now();
-  const pulseTimer = setInterval(() => {
-    const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-    // Smooth asymptotic progress (28% -> 94%) with live second counter so it never looks frozen at 86%
-    const smoothPct = Math.min(94, Math.round(28 + 66 * (1 - Math.exp(-elapsedSec / 12))));
-    if (onProgress) {
-      onProgress(
-        smoothPct,
-        elapsedSec <= 8
-          ? `Cloud GPU AI separating Voice & Music (${elapsedSec}s)...`
-          : `Waking Cloud GPU & separating full song (${elapsedSec}s)...`
-      );
-    }
-  }, 600);
-
-  let res;
-  try {
-    const headers = {};
-    if (ticket) headers['X-ASL-Ticket'] = ticket;
-    res = await global.fetch(endpointUrl, {
-      method: 'POST',
-      headers,
-      body: form,
-    });
-  } finally {
-    clearInterval(pulseTimer);
-  }
-
-  if (!res.ok) {
-    let detail = `Cloud GPU returned HTTP ${res.status}`;
-    try {
-      const errJson = await res.json();
-      if (errJson && errJson.detail) detail = errJson.detail;
-    } catch (_) {}
-    throw new Error(detail);
-  }
-
-  if (onProgress) onProgress(90, 'Downloading separated Voice & Music stems...');
-  const mp3Bytes = await res.arrayBuffer();
-  const dummyFile = new File([mp3Bytes], 'stems.mp3', { type: 'audio/mpeg' });
-  const decodedDual = await global.PureAudioEngine.decodeMediaFile(dummyFile, () => {});
-
-  const halfSamples = Math.floor(decodedDual.length / 2);
-  const outCh = Math.min(2, Math.max(1, decodedDual.numberOfChannels));
-  const vocL = decodedDual.getChannelData(0).slice(0, halfSamples);
-  const vocR = outCh >= 2 ? decodedDual.getChannelData(1).slice(0, halfSamples) : vocL;
-  const musL = decodedDual.getChannelData(0).slice(halfSamples, halfSamples * 2);
-  const musR = outCh >= 2 ? decodedDual.getChannelData(1).slice(halfSamples, halfSamples * 2) : musL;
-
-  const vocalBuffer = makeAudioBufferFromChannels(vocL, vocR, decodedDual.sampleRate, outCh);
-  const musicBuffer = makeAudioBufferFromChannels(musL, musR, decodedDual.sampleRate, outCh);
-
-  if (onProgress) onProgress(100, 'Cloud GPU AI separation complete!');
-  return {
-    vocalBuffer,
-    musicBuffer,
-    isAiSeparated: true,
-    isCloudGpu: true,
-    isTrueStereoMix: outCh >= 2,
-  };
-}
-
 export async function separateStemsSmart(buffer, onProgress = null) {
   const aiCfg = state.config && state.config.audioDefaults && state.config.audioDefaults.aiVocalModel;
-  if (!aiCfg || !aiCfg.enabled) {
+  if (!aiCfg || !aiCfg.enabled || typeof global.Worker !== 'function') {
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
     });
   }
-
-  const cloudUrl = resolveCloudSeparateUrl(aiCfg);
 
   // Enforce 10 min/day Free & 50 min/day Pro quota before running AI separation
-  const { ticket } = await authorizeAiQuota(buffer.duration);
-
-  // When Cloud GPU endpoint is configured, strictly use Cloud GPU (never fall back to slow mobile CPU!)
-  if (cloudUrl && typeof global.fetch === 'function') {
-    return await separateViaCloudGpu(buffer, cloudUrl, ticket, onProgress);
-  }
-
-  if (typeof global.Worker !== 'function') {
-    return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
-      if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
-    });
-  }
+  await authorizeAiQuota(buffer.duration);
 
   const releaseWakeLock = await acquireScreenWakeLock();
   try {

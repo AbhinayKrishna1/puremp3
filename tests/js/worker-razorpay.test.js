@@ -143,10 +143,7 @@ test('worker enforces 10 mins/day Free AI quota (402) and 50 mins/day Pro AI quo
     globalThis.fetch = originalFetch;
   });
 
-  const env = makeEnv(
-    { ...defaultPro, freeAiMinutesPerDay: 10, proAiMinutesPerDay: 50 },
-    { MODAL_API_SECRET: 'modal_super_secret_123' }
-  );
+  const env = makeEnv({ ...defaultPro, freeAiMinutesPerDay: 10, proAiMinutesPerDay: 50 });
 
   const postIp = (path, body, ip = '203.0.113.42') =>
     worker.fetch(
@@ -167,7 +164,6 @@ test('worker enforces 10 mins/day Free AI quota (402) and 50 mins/day Pro AI quo
   assert.equal(free1.status, 200);
   const freeData1 = await free1.json();
   assert.equal(freeData1.remaining_sec, 240);
-  assert.match(freeData1.ticket, /^\d+\.[a-f0-9]{64}$/);
 
   // Free user: another 5 mins (300s) exceeds 10 mins/day -> 402 Payment Required
   const free2 = await postIp('/api/ai/authorize', { duration_sec: 300 });

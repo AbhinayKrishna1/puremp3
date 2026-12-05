@@ -198,8 +198,6 @@ async function ensureOnnxSession(modelCfg, postStatus) {
   cachedSession = await ortModule.InferenceSession.create(modelBytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
-    enableCpuMemArena: !useMobileSafeWasm,
-    enableMemPattern: !useMobileSafeWasm,
   });
   modelBytes = null;
   cachedModelId = modelId;
@@ -233,10 +231,10 @@ self.onmessage = async (event) => {
       dimF,
       dimT,
       compensate: Number(modelCfg.compensate) || 1.009,
-      chunkOverlap: Number(modelCfg.chunkOverlap) || 0.25,
+      chunkOverlap: Number(modelCfg.chunkOverlap) || 0.05,
     };
 
-    const cooldownMs = isMobileOrLowMemoryDevice() ? 160 : 12;
+    const cooldownMs = isMobileOrLowMemoryDevice() ? 35 : 8;
     const runModelChunk = async (inputFloat32) => {
       // Thermal cooldown pause between chunks so mobile/laptop CPUs stay cool and UI never hangs
       await new Promise((r) => setTimeout(r, cooldownMs));
