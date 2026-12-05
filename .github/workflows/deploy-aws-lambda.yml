@@ -79,6 +79,10 @@ jobs:
           if aws lambda get-function --function-name "$LAMBDA_FUNCTION" >/dev/null 2>&1; then
             aws lambda update-function-code --function-name "$LAMBDA_FUNCTION" --image-uri "$IMAGE_TAG" >/dev/null
             aws lambda wait function-updated --function-name "$LAMBDA_FUNCTION"
+            if ! aws lambda update-function-configuration --function-name "$LAMBDA_FUNCTION" --timeout 300 --memory-size 10240 >/dev/null 2>&1; then
+              aws lambda update-function-configuration --function-name "$LAMBDA_FUNCTION" --timeout 300 --memory-size 3008 >/dev/null
+            fi
+            aws lambda wait function-updated --function-name "$LAMBDA_FUNCTION"
           else
             # Try max 10240 MB (6 vCPUs) first; automatically fall back to 3008 MB (2 vCPUs) on new AWS Free accounts!
             if ! aws lambda create-function \
@@ -86,14 +90,14 @@ jobs:
               --package-type Image \
               --code ImageUri="$IMAGE_TAG" \
               --role "$ROLE_ARN" \
-              --timeout 180 \
+              --timeout 300 \
               --memory-size 10240 >/dev/null 2>&1; then
               aws lambda create-function \
                 --function-name "$LAMBDA_FUNCTION" \
                 --package-type Image \
                 --code ImageUri="$IMAGE_TAG" \
                 --role "$ROLE_ARN" \
-                --timeout 180 \
+                --timeout 300 \
                 --memory-size 3008 >/dev/null
             fi
             aws lambda wait function-active-v2 --function-name "$LAMBDA_FUNCTION"
