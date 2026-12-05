@@ -49,6 +49,16 @@ function getOrCreateWorker() {
   return w;
 }
 
+export function abortActiveAiWorker() {
+  if (!sharedWorker) return;
+  for (const [, entry] of pendingJobs) {
+    entry.reject(new Error('Separation cancelled'));
+  }
+  pendingJobs.clear();
+  sharedWorker.terminate();
+  sharedWorker = null;
+}
+
 async function resampleAudioBuffer(buffer, targetSampleRate) {
   if (buffer.sampleRate === targetSampleRate) return buffer;
   const OfflineCtx = global.OfflineAudioContext || global.webkitOfflineAudioContext;
@@ -91,45 +101,104 @@ function makeAudioBufferFromChannels(chL, chR, sampleRate, numChannels) {
   };
 }
 
+function isMobileClient() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+async function acquireScreenWakeLock() {
+  let sentinel = null;
+  let active = true;
+  const requestLock = async () => {
+    try {
+      if (active && typeof navigator !== 'undefined' && navigator.wakeLock && document.visibilityState === 'visible') {
+        sentinel = await navigator.wakeLock.request('screen');
+      }
+    } catch (_) {}
+  };
+  await requestLock();
+  const onVis = () => {
+    if (active && document.visibilityState === 'visible') requestLock();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVis);
+  }
+  return async () => {
+    active = false;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVis);
+    }
+    try {
+      if (sentinel) await sentinel.release();
+    } catch (_) {}
+  };
+}
+
 export async function separateStemsSmart(buffer, onProgress = null) {
   const aiCfg = state.config && state.config.audioDefaults && state.config.audioDefaults.aiVocalModel;
-  const worker = aiCfg && aiCfg.enabled ? getOrCreateWorker() : null;
-
-  if (!worker) {
+  if (!aiCfg || !aiCfg.enabled || typeof global.Worker !== 'function') {
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
     });
   }
 
+  const releaseWakeLock = await acquireScreenWakeLock();
   try {
     const modelSr = Number(aiCfg.sampleRate) || 44100;
     if (onProgress) onProgress(1, 'Preparing audio for AI Vocal Separator...');
-    const resampled = await resampleAudioBuffer(buffer, modelSr);
 
-    const hasTwo = resampled.numberOfChannels >= 2;
-    const leftCopy = new Float32Array(resampled.getChannelData(0));
-    const rightCopy = new Float32Array(hasTwo ? resampled.getChannelData(1) : resampled.getChannelData(0));
+    let vocalResult = null;
+    let resampledRate = modelSr;
+    let lastWorkerErr = null;
 
-    const jobId = nextJobId++;
-    const { vocalL, vocalR } = await new Promise((resolve, reject) => {
-      pendingJobs.set(jobId, { resolve, reject, onProgress });
-      worker.postMessage(
-        {
-          type: 'separate',
-          jobId,
-          left: leftCopy,
-          right: rightCopy,
-          modelCfg: aiCfg,
-        },
-        [leftCopy.buffer, rightCopy.buffer]
-      );
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const worker = getOrCreateWorker();
+        let resampled = await resampleAudioBuffer(buffer, modelSr);
+        resampledRate = resampled.sampleRate;
+        const hasTwo = resampled.numberOfChannels >= 2;
+        const leftCopy = new Float32Array(resampled.getChannelData(0));
+        const rightCopy = new Float32Array(hasTwo ? resampled.getChannelData(1) : resampled.getChannelData(0));
+        // Drop resampled reference immediately so mobile GC frees it before ONNX runs!
+        resampled = null;
 
+        const jobId = nextJobId++;
+        vocalResult = await new Promise((resolve, reject) => {
+          pendingJobs.set(jobId, { resolve, reject, onProgress });
+          worker.postMessage(
+            {
+              type: 'separate',
+              jobId,
+              left: leftCopy,
+              right: rightCopy,
+              modelCfg: aiCfg,
+            },
+            [leftCopy.buffer, rightCopy.buffer]
+          );
+        });
+        break;
+      } catch (err) {
+        lastWorkerErr = err;
+        abortActiveAiWorker();
+      }
+    }
+
+    if (!vocalResult) {
+      throw lastWorkerErr || new Error('AI vocal separation failed.');
+    }
+
+    // On mobile phones, release the WASM worker RAM immediately after inference so MP3 encoding has full headroom!
+    if (isMobileClient() && sharedWorker) {
+      sharedWorker.terminate();
+      sharedWorker = null;
+    }
+
+    const { vocalL, vocalR } = vocalResult;
     const outChannels = buffer.numberOfChannels >= 2 ? 2 : 1;
     let vocalBuffer = makeAudioBufferFromChannels(
       vocalL,
       outChannels >= 2 ? vocalR : vocalL,
-      resampled.sampleRate,
+      resampledRate,
       outChannels
     );
 
@@ -160,6 +229,7 @@ export async function separateStemsSmart(buffer, onProgress = null) {
         finalMusR[i] = Math.max(-1, Math.min(1, origR[i] - vr));
       }
     }
+    vocalBuffer = null;
 
     const cleanVocalBuf = makeAudioBufferFromChannels(finalVocL, finalVocR, buffer.sampleRate, outChannels);
     const cleanMusicBuf = makeAudioBufferFromChannels(finalMusL, finalMusR, buffer.sampleRate, outChannels);
@@ -175,5 +245,7 @@ export async function separateStemsSmart(buffer, onProgress = null) {
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
     });
+  } finally {
+    await releaseWakeLock();
   }
 }

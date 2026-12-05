@@ -961,7 +961,7 @@ export function renderToolSpecificControls() {
         if (!state.cachedStems || state.cachedStems.sourceBuffer !== state.decodedBuffer) {
           pausedOffset = 0;
           playLiveBtn.textContent = 'AI Separating (0%)...';
-          setProgress(2, 'Starting In-Browser AI Vocal Separator...');
+          setProgress(2, 'Starting Studio AI Vocal Separator...');
           const separated = await separateStemsSmart(state.decodedBuffer, (pct, label) => {
             playLiveBtn.textContent = `AI Separating (${pct}%)...`;
             setProgress(pct, label || `AI Separating Voice & Music (${pct}%)...`);

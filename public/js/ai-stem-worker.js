@@ -117,25 +117,35 @@ async function loadModelBytes(modelCfg, postStatus) {
   const urls = Array.isArray(modelCfg.modelUrls) ? modelCfg.modelUrls : [];
   let lastErr = null;
   for (const url of urls) {
-    try {
-      const bytes = await fetchWithProgress(url, (loaded, total) => {
-        const dlPct = Math.min(99, Math.round((loaded / total) * 100));
-        const mbDone = (loaded / (1024 * 1024)).toFixed(1);
-        const mbTotal = (total / (1024 * 1024)).toFixed(0);
-        postStatus(
-          Math.max(1, Math.round(dlPct * 0.25)),
-          `One-time AI Brain download: ${dlPct}% (${mbDone} / ${mbTotal} MB — cached for next time)...`
-        );
-      });
-      if (bytes.byteLength >= MIN_VALID_MODEL_BYTES) {
-        await writeCachedModel(modelId, bytes);
-        return bytes;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const bytes = await fetchWithProgress(url, (loaded, total) => {
+          const dlPct = Math.min(99, Math.round((loaded / total) * 100));
+          const mbDone = (loaded / (1024 * 1024)).toFixed(1);
+          const mbTotal = (total / (1024 * 1024)).toFixed(0);
+          postStatus(
+            Math.max(1, Math.round(dlPct * 0.25)),
+            `One-time AI Brain download: ${dlPct}% (${mbDone} / ${mbTotal} MB — cached for next time)...`
+          );
+        });
+        if (bytes.byteLength >= MIN_VALID_MODEL_BYTES) {
+          await writeCachedModel(modelId, bytes);
+          return bytes;
+        }
+      } catch (err) {
+        lastErr = err;
+        await new Promise((r) => setTimeout(r, 800));
       }
-    } catch (err) {
-      lastErr = err;
     }
   }
   throw lastErr || new Error('Could not download AI vocal separation model.');
+}
+
+function isMobileOrLowMemoryDevice() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  if (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 6) return true;
+  return false;
 }
 
 async function ensureOnnxSession(modelCfg, postStatus) {
@@ -144,10 +154,17 @@ async function ensureOnnxSession(modelCfg, postStatus) {
     return { ort: ortModule, session: cachedSession };
   }
 
+  // Mobile WebGPU allocates >400 MB VRAM buffers that freeze mobile GPU compositors!
+  // Restrict WebGPU strictly to desktop GPUs; use lightweight SIMD WASM on phones.
+  const useMobileSafeWasm = isMobileOrLowMemoryDevice();
+  const runtimeUrl = useMobileSafeWasm
+    ? modelCfg.onnxRuntimeFallbackMjs || modelCfg.onnxRuntimeMjs
+    : modelCfg.onnxRuntimeMjs;
+
   if (!ortModule) {
-    postStatus(2, 'Initializing GPU / WebAssembly AI Engine...');
+    postStatus(2, 'Initializing AI Vocal Engine...');
     try {
-      ortModule = await import(modelCfg.onnxRuntimeMjs);
+      ortModule = await import(runtimeUrl);
     } catch (_) {
       ortModule = await import(modelCfg.onnxRuntimeFallbackMjs || modelCfg.onnxRuntimeMjs);
     }
@@ -156,36 +173,35 @@ async function ensureOnnxSession(modelCfg, postStatus) {
     ortModule.env.wasm.simd = true;
   }
 
-  const modelBytes = await loadModelBytes(modelCfg, postStatus);
+  let modelBytes = await loadModelBytes(modelCfg, postStatus);
   postStatus(26, 'Preparing Neural Vocal Separator...');
 
-  let hasWebGpu = false;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.gpu) {
-      const adapter = await navigator.gpu.requestAdapter();
-      hasWebGpu = Boolean(adapter);
-    }
-  } catch (_) {
-    hasWebGpu = false;
-  }
-
-  if (hasWebGpu) {
+  if (!useMobileSafeWasm) {
     try {
-      cachedSession = await ortModule.InferenceSession.create(modelBytes, {
-        executionProviders: ['webgpu', 'wasm'],
-        graphOptimizationLevel: 'all',
-      });
-      cachedModelId = modelId;
-      return { ort: ortModule, session: cachedSession };
+      if (typeof navigator !== 'undefined' && navigator.gpu) {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (adapter) {
+          cachedSession = await ortModule.InferenceSession.create(modelBytes, {
+            executionProviders: ['webgpu', 'wasm'],
+            graphOptimizationLevel: 'all',
+          });
+          modelBytes = null;
+          cachedModelId = modelId;
+          return { ort: ortModule, session: cachedSession };
+        }
+      }
     } catch (_) {
-      // Fall through cleanly to SIMD WASM if WebGPU provider fails on a specific mobile driver
+      // Fall back cleanly to SIMD WASM
     }
   }
 
   cachedSession = await ortModule.InferenceSession.create(modelBytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
+    enableCpuMemArena: !useMobileSafeWasm,
+    enableMemPattern: !useMobileSafeWasm,
   });
+  modelBytes = null;
   cachedModelId = modelId;
   return { ort: ortModule, session: cachedSession };
 }
@@ -217,10 +233,13 @@ self.onmessage = async (event) => {
       dimF,
       dimT,
       compensate: Number(modelCfg.compensate) || 1.009,
-      chunkOverlap: Number(modelCfg.chunkOverlap) || 0.2,
+      chunkOverlap: Number(modelCfg.chunkOverlap) || 0.25,
     };
 
+    const cooldownMs = isMobileOrLowMemoryDevice() ? 160 : 12;
     const runModelChunk = async (inputFloat32) => {
+      // Thermal cooldown pause between chunks so mobile/laptop CPUs stay cool and UI never hangs
+      await new Promise((r) => setTimeout(r, cooldownMs));
       const inputTensor = new ort.Tensor('float32', inputFloat32, [1, 4, dimF, dimT]);
       const results = await session.run({ [inputName]: inputTensor });
       const outTensor = results[outputName];
