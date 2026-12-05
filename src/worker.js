@@ -60,12 +60,21 @@ function timingSafeEqualStr(a, b) {
   return diff === 0;
 }
 
+function cleanSecret(val) {
+  return String(val || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
 async function getSigningSecret(env) {
-  if (env.APP_HMAC_SECRET && env.APP_HMAC_SECRET.length >= 32) {
-    return env.APP_HMAC_SECRET;
+  const custom = cleanSecret(env.APP_HMAC_SECRET);
+  if (custom.length >= 32) {
+    return custom;
   }
-  if (env.RAZORPAY_KEY_SECRET) {
-    return await hmacSha256Hex(env.RAZORPAY_KEY_SECRET, 'audioslicelab-pro-license-signing-v1');
+  const rzpSecret = cleanSecret(env.RAZORPAY_KEY_SECRET);
+  if (rzpSecret) {
+    return await hmacSha256Hex(rzpSecret, 'audioslicelab-pro-license-signing-v1');
   }
   return null;
 }
@@ -224,7 +233,9 @@ export default {
 
     // 1. Create Razorpay Order (Amounts & Pass Days Read Dynamically from app-config.json)
     if (path === '/api/razorpay/create-order') {
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+      const keyId = cleanSecret(env.RAZORPAY_KEY_ID);
+      const keySecret = cleanSecret(env.RAZORPAY_KEY_SECRET);
+      if (!keyId || !keySecret) {
         return jsonResponse(503, {
           ok: false,
           error: 'Razorpay keys are not configured yet in Cloudflare Settings -> Variables and secrets.',
@@ -234,40 +245,57 @@ export default {
       const plans = proCfg.plans || [];
       const planId = String(body.plan_id || '').trim();
       const plan = plans.find((p) => p.id === planId);
+      if (!plan) {
+        return jsonResponse(400, { ok: false, error: 'Unknown payment plan.' });
+      }
       const days = Number(proCfg.passDays);
-      const amount = plan && Number(plan.amountPaise);
+      const amount = Number(plan.amountPaise);
 
-      if (!plan || !Number.isInteger(amount) || amount < 100 || !Number.isInteger(days) || days < 1) {
-        return jsonResponse(400, { ok: false, error: 'Unknown or unconfigured payment plan.' });
+      if (!Number.isInteger(amount) || amount < 100 || !Number.isInteger(days) || days < 1) {
+        return jsonResponse(500, { ok: false, error: 'Payment plan amount must be at least 100 paise.' });
       }
 
       const label = `${days}-Day Pro Pass (${plan.id})`;
-      const authHeader = 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: authHeader,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount,
-          currency: 'INR',
-          receipt: `asl_${Date.now()}`,
-          notes: { plan_id: plan.id, days: String(days) },
-        }),
-      });
+      const authHeader = 'Basic ' + btoa(`${keyId}:${keySecret}`);
 
-      const orderData = await rzpRes.json();
-      if (!rzpRes.ok || !orderData.id) {
-        return jsonResponse(502, {
+      let rzpRes;
+      let orderData;
+      try {
+        rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            amount,
+            currency: 'INR',
+            receipt: `asl_${Date.now()}`,
+            notes: { plan_id: plan.id, days: String(days) },
+          }),
+        });
+        orderData = await rzpRes.json();
+      } catch (_) {
+        return jsonResponse(500, { ok: false, error: 'Razorpay order creation failed.' });
+      }
+
+      if (rzpRes.status === 401 || rzpRes.status === 403) {
+        return jsonResponse(401, {
           ok: false,
-          error: (orderData.error && orderData.error.description) || 'Unable to initialize Razorpay checkout order.',
+          error: (orderData && orderData.error && orderData.error.description) || 'Razorpay authentication failed.',
+        });
+      }
+
+      if (!rzpRes.ok || !orderData || !orderData.id) {
+        return jsonResponse(500, {
+          ok: false,
+          error: (orderData && orderData.error && orderData.error.description) || 'Unable to initialize Razorpay checkout order.',
         });
       }
 
       return jsonResponse(200, {
         ok: true,
-        key_id: env.RAZORPAY_KEY_ID,
+        key_id: keyId,
         order_id: orderData.id,
         amount: orderData.amount,
         currency: orderData.currency,
@@ -277,7 +305,9 @@ export default {
 
     // 2. Verify Razorpay Signature + Captured Status & Auto-Issue Pro Pass
     if (path === '/api/razorpay/verify-payment') {
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+      const keyId = cleanSecret(env.RAZORPAY_KEY_ID);
+      const keySecret = cleanSecret(env.RAZORPAY_KEY_SECRET);
+      if (!keyId || !keySecret) {
         return jsonResponse(503, { ok: false, error: 'Payment verification keys are not configured.' });
       }
       const orderId = String(body.razorpay_order_id || '').trim();
@@ -288,18 +318,31 @@ export default {
         return jsonResponse(400, { ok: false, error: 'Invalid payment verification parameters.' });
       }
 
-      const expectedSig = await hmacSha256Hex(env.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`);
+      const expectedSig = await hmacSha256Hex(keySecret, `${orderId}|${paymentId}`);
       if (!timingSafeEqualStr(signature, expectedSig.toLowerCase())) {
         return jsonResponse(400, { ok: false, error: 'Payment signature verification failed.' });
       }
 
       // Fetch authoritative payment state directly from Razorpay API (prevents plan spoofing or uncaptured orders)
-      const authHeader = 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
-      const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
-        headers: { Authorization: authHeader },
-      });
-      const payment = await payRes.json();
-      if (!payRes.ok || payment.id !== paymentId || payment.order_id !== orderId || payment.status !== 'captured') {
+      const authHeader = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+      let payRes;
+      let payment;
+      try {
+        payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+          headers: { Authorization: authHeader },
+        });
+        payment = await payRes.json();
+      } catch (_) {
+        return jsonResponse(500, { ok: false, error: 'Unable to verify payment capture status.' });
+      }
+
+      if (payRes.status === 401 || payRes.status === 403) {
+        return jsonResponse(401, { ok: false, error: 'Razorpay authentication failed.' });
+      }
+      if (payRes.status >= 500) {
+        return jsonResponse(500, { ok: false, error: 'Razorpay payment lookup failed.' });
+      }
+      if (!payRes.ok || !payment || payment.id !== paymentId || payment.order_id !== orderId || payment.status !== 'captured') {
         return jsonResponse(400, { ok: false, error: 'Payment has not been captured or does not match order.' });
       }
 
