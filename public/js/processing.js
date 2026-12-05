@@ -75,6 +75,8 @@ export async function applyActiveToolDSP(buffer) {
     return await global.PureAudioEngine.applySpeedAndReverb(buffer, state.playbackRate, state.reverbAmount);
   }
   if (id === 'looper') return await global.PureAudioEngine.loopAudioBuffer(buffer, state.loopCount);
+  if (id === 'karaoke') return global.PureAudioEngine.removeVocalsKaraoke(buffer, state.vocalRemoveMode);
+  if (id === 'vocals') return global.PureAudioEngine.isolateVocalsRemoveMusic(buffer, state.vocalIsolateMode);
   return buffer;
 }
 

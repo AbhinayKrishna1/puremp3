@@ -4,12 +4,12 @@
     "siteUrl": "https://audioslicelab.com",
     "mark": "ASL",
     "logo": "/images/logo.svg",
-    "tagline": "Client-Side Audio Engineering & Conversion Suite",
-    "heroEyebrow": "Zero Cloud Uploads • 24-Bit Local WebAudio DSP",
-    "heroHeading": "Browser-based audio conversion, multi-clip editing, and mastering.",
-    "heroLead": "Extract MP3s from video and WhatsApp voice notes, cut and join multiple timestamp ranges in one pass, build balanced dance medleys, and clean spoken recordings locally on your hardware.",
-    "metaDescription": "Convert WhatsApp .opus voice notes and MP4 videos to MP3, cut and merge multiple audio timestamps at once, build Sangeet dance medleys, and boost quiet recordings privately in your browser.",
-    "footerNote": "Local-first browser audio engineering suite."
+    "tagline": "Simple, Private Online Song & Voice Editor",
+    "heroEyebrow": "100% Private on Your Device • Zero File Uploads",
+    "heroHeading": "Remove Voice or Music from Songs, Cut Audio & Convert to MP3",
+    "heroLead": "Remove the singer's voice from any song, remove background music to hear only the voice, convert WhatsApp voice notes & videos to MP3, cut song parts, and mix dance medleys—privately in your browser.",
+    "metaDescription": "Remove voice from a song (karaoke), remove music from audio (keep voice only), convert WhatsApp voice notes & videos to MP3, cut & join songs, and make quiet audio louder—free & private online.",
+    "footerNote": "Simple, private browser tools for songs and voice recordings."
   },
   "monetization": {
     "pro": {
@@ -132,7 +132,17 @@
       { "rate": 1.25, "reverb": 0, "label": "1.25× Brisk", "sub": "Clear lecture review", "default": false },
       { "rate": 1.5, "reverb": 0, "label": "1.50× Rapid", "sub": "Fast spoken-word scan", "default": false }
     ],
-    "loopPresets": [2, 3, 5, 10, 15]
+    "loopPresets": [2, 3, 5, 10, 15],
+    "vocalRemovePresets": [
+      { "mode": "balanced", "label": "Balanced Karaoke (-20 dB)", "sub": "Cancels center vocals & keeps bass punch", "default": true },
+      { "mode": "max", "label": "Maximum Vocal Cut", "sub": "Deepest stereo center phase null", "default": false },
+      { "mode": "practice", "label": "Singing Practice (-10 dB)", "sub": "Keeps soft guide vocal in background", "default": false }
+    ],
+    "vocalIsolatePresets": [
+      { "mode": "singing", "label": "Singing & Acapella Focus", "sub": "Strips wide music, sub-bass & hi-hats", "default": true },
+      { "mode": "speech", "label": "Speech & Dialogue Clarity", "sub": "Tightest background music cut for voice", "default": false },
+      { "mode": "natural", "label": "Gentle Music Reduction", "sub": "Warm vocal tone with softer backing", "default": false }
+    ]
   },
   "legalPages": [
     {
@@ -178,12 +188,12 @@
       "category": "Cut & Mix",
       "tone": "blue",
       "icon": "scissors",
-      "shortName": "Cut & Join Audio",
-      "badge": "Multi-Range",
+      "shortName": "Cut & Join Song Parts",
+      "badge": "Multi-Part",
       "popular": true,
-      "title": "Cut and Join Multiple Audio Parts Online",
-      "subtitle": "Select multiple start and end timestamps from a single recording—merge them seamlessly into one MP3 or export separate clips.",
-      "metaDescription": "Free online multi-part MP3 cutter and joiner. Trim multiple start and end timestamps from one audio or video file and merge into 1 MP3 or download separate clips.",
+      "title": "Cut and Join Multiple Parts of a Song or Audio Online",
+      "subtitle": "Pick one or several favorite parts from a song or recording—join them into 1 smooth MP3 or save separate clips.",
+      "metaDescription": "Cut and join multiple parts of a song or audio recording online for free. Trim exact start and end times and merge into 1 MP3 or download separate clips.",
       "formats": "MP3, MP4, MOV, OPUS, M4A, WAV",
       "defaultClipsMode": "clips",
       "seoGuide": {
@@ -231,12 +241,12 @@
       "category": "Cut & Mix",
       "tone": "blue",
       "icon": "layers",
-      "shortName": "Mix Songs",
-      "badge": "Multi-Track",
+      "shortName": "Mix Songs for Dance",
+      "badge": "Sangeet & Dance",
       "popular": true,
-      "title": "Dance & Sangeet Song Mashup Maker Online",
-      "subtitle": "Arrange segments from multiple tracks into one continuous performance mix with automatic RMS loudness matching and crossfades.",
-      "metaDescription": "Combine multiple songs for a wedding Sangeet, college fest, or stage dance performance. Trim exact timestamps per song with automatic volume matching and DJ crossfades.",
+      "title": "Mix & Join Songs for Dance or Wedding Sangeet Online",
+      "subtitle": "Combine the best parts of multiple songs into one smooth dance or Sangeet performance track with even volume.",
+      "metaDescription": "Mix and join multiple songs online for wedding Sangeet, school events, and dance performances with automatic volume matching and smooth transitions.",
       "formats": "Combine 2+ MP3, MP4, M4A, or WAV files",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -284,12 +294,12 @@
       "category": "Convert",
       "tone": "teal",
       "icon": "message-wave",
-      "shortName": "WhatsApp to MP3",
-      "badge": "OPUS / OGG",
+      "shortName": "WhatsApp Voice to MP3",
+      "badge": "Voice Notes",
       "popular": true,
-      "title": "Convert WhatsApp Voice Notes (.opus) to MP3",
-      "subtitle": "Transcode WhatsApp .opus and .ogg voice messages into standard MP3 files locally without uploading private conversations.",
-      "metaDescription": "Convert WhatsApp .opus, .waptt, and .ogg voice messages to standard MP3 audio privately in your browser—zero server uploads required.",
+      "title": "Convert WhatsApp Voice Note or Audio to MP3 Online",
+      "subtitle": "Turn WhatsApp voice messages (.opus) into regular MP3 files that play everywhere—privately on your phone or laptop.",
+      "metaDescription": "Convert WhatsApp voice notes and .opus audio messages to MP3 online for free. 100% private on your device—your voice chats are never uploaded.",
       "formats": "OPUS, OGG, WAPTT voice notes",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -332,18 +342,124 @@
       }
     },
     {
+      "id": "karaoke",
+      "slug": "/vocal-remover-karaoke-maker",
+      "category": "Fix & Enhance",
+      "tone": "amber",
+      "icon": "vocal-off",
+      "shortName": "Remove Voice from Song",
+      "badge": "Music Only",
+      "popular": true,
+      "title": "Remove Voice from Song or Audio Online (Karaoke Maker)",
+      "subtitle": "Remove the singer's voice from any song so you get just the background music and beats for karaoke or practice.",
+      "metaDescription": "Remove voice from any song or audio file online for free. Extract clean background music and karaoke instrumental tracks with full bass in seconds.",
+      "formats": "Stereo MP3, WAV, FLAC, M4A, MP4",
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Bass-Preserving Karaoke Extractor",
+        "heading": "How to Remove Vocals from Any Stereo Song to Make a Karaoke Track",
+        "intro": "Commercial songs almost always mix the lead singer dead-center while panning guitars, keyboards, backing harmonies, and studio ambience across the left and right channels. Unlike basic vocal removers that wipe out the bassline, our 4th-order crossover preserves sub-bass punch below 145 Hz while cancelling the center vocal band.",
+        "steps": [
+          {
+            "title": "Drop a high-quality stereo song or music video",
+            "text": "Select a stereo MP3 (192–320 kbps), WAV, FLAC, M4A, or MP4 music file directly from your device—zero cloud upload."
+          },
+          {
+            "title": "Pick Balanced Karaoke, Maximum Cut, or Practice Mode",
+            "text": "Choose Balanced Karaoke for stage singing, Maximum Cut for deepest vocal cancellation, or Singing Practice to keep a quiet guide vocal."
+          },
+          {
+            "title": "Preview your instrumental and download MP3",
+            "text": "Listen right inside the browser player and export up to 320 kbps stereo MP3 for karaoke, rehearsal, or event performances."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Which songs produce the cleanest vocal removal?",
+            "a": "Uncompressed WAV/FLAC and high-bitrate (192–320 kbps) stereo MP3 studio mixes where the lead vocal is centered give the cleanest instrumental separation. Mono recordings lack left/right stereo separation, so only EQ attenuation is possible on mono files."
+          },
+          {
+            "q": "Why do faint vocal echoes or backing harmonies sometimes remain?",
+            "a": "Studio engineers often spread stereo reverb tails and wide double-tracked chorus harmonies across the left and right channels, which sit in the stereo field alongside the instruments."
+          },
+          {
+            "q": "How does this keep the kick drum and bass guitar from disappearing?",
+            "a": "Before cancelling the center vocal range, a Linkwitz-Riley low-pass crossover isolates frequencies below 145 Hz and mixes them back in phase so drums and bass stay punchy."
+          },
+          {
+            "q": "Can I make a karaoke version of just one 60-second section for an audition?",
+            "a": "Yes. Switch Audio Range Selection to Custom Time Parts, enter your start and end timestamps, and export an instrumental MP3 of just that segment."
+          }
+        ],
+        "relatedIds": ["vocals", "medley", "speed"]
+      }
+    },
+    {
+      "id": "vocals",
+      "slug": "/extract-vocals-remove-music",
+      "category": "Fix & Enhance",
+      "tone": "amber",
+      "icon": "voice-isolate",
+      "shortName": "Remove Music from Song",
+      "badge": "Voice Only",
+      "popular": true,
+      "title": "Remove Music from Song or Video Online (Keep Only Voice)",
+      "subtitle": "Remove or lower background music from songs, videos, and recordings so you hear only the singing or speaking voice.",
+      "metaDescription": "Remove background music from any song, video, or recording online for free. Keep only the clear singing vocals or spoken voice privately on your device.",
+      "formats": "MP3, MP4, MOV, WAV, M4A, OPUS",
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Mid-Side Vocal & Speech Isolator",
+        "heading": "How to Reduce Background Music and Isolate Voice or Singing Online",
+        "intro": "Need to hear spoken dialogue over loud background music in a video clip, study a singer's phrasing, or clean stereo instrumentation away from a center vocal? Our Mid/Side correlation gate suppresses wide stereo instruments while a vocal formant bandpass strips low basslines and high cymbal shimmer.",
+        "steps": [
+          {
+            "title": "Select your song, video clip, or interview recording",
+            "text": "Drop any MP3, MP4, MOV, WAV, M4A, or WhatsApp .opus file—everything runs locally in your browser RAM."
+          },
+          {
+            "title": "Choose Singing Focus, Speech Clarity, or Gentle Reduction",
+            "text": "Pick Singing & Acapella Focus for music tracks, Speech & Dialogue Clarity for talking videos/vlogs, or Gentle Music Reduction for natural warmth."
+          },
+          {
+            "title": "Audition clarity and export MP3",
+            "text": "Preview the isolated vocal/speech mix immediately in the built-in audio player and download your MP3."
+          }
+        ],
+        "faqs": [
+          {
+            "q": "When should I pick Speech & Dialogue Clarity vs. Singing & Acapella Focus?",
+            "a": "Speech & Dialogue Clarity uses a tighter 170 Hz to 4.5 kHz human-voice window with stronger side-music suppression—ideal for interviews, lectures, and reels. Singing Focus extends up to 6.2 kHz to preserve musical harmonics."
+          },
+          {
+            "q": "Can center-panned drums still be heard lightly behind isolated singing?",
+            "a": "Because instant browser DSP separates audio by stereo placement and vocal frequency formants (with zero cloud upload or large AI downloads), sub-bass kick and wide stereo instruments are heavily suppressed while center snare transients in the vocal range may remain softly audible."
+          },
+          {
+            "q": "Can I isolate dialogue from an MP4 or iPhone MOV video?",
+            "a": "Yes. Drop the video file directly to extract and isolate the spoken voice track into a clean MP3."
+          },
+          {
+            "q": "Are confidential interviews or private recordings uploaded anywhere?",
+            "a": "Never. All signal processing happens 100% locally inside your browser tab."
+          }
+        ],
+        "relatedIds": ["karaoke", "booster", "silence"]
+      }
+    },
+    {
       "id": "mp4",
       "slug": "/mp4-video-to-mp3",
       "category": "Convert",
       "tone": "teal",
       "icon": "video",
-      "shortName": "Video to MP3",
+      "shortName": "Video to MP3 Audio",
       "badge": "MP4 / MOV",
       "popular": false,
-      "title": "Convert MP4 & MOV Video to MP3 (Up to 320 kbps)",
-      "subtitle": "Extract 128, 192, or 320 kbps MP3 audio tracks directly from screen recordings, lectures, and camera footage.",
-      "metaDescription": "Extract high-quality 128, 192, or 320 kbps MP3 audio from MP4, MOV, and WebM videos directly on your device without uploading large video files.",
-      "formats": "MP4, MOV, WEBM, M4V containers",
+      "title": "Convert Video to MP3 Audio Online (MP4 & Phone Videos)",
+      "subtitle": "Save just the music or voice from any video file as a clear MP3 in seconds—without uploading large videos.",
+      "metaDescription": "Convert any MP4, MOV, or phone video to high-quality 320 kbps MP3 audio online for free—instant, private, and zero file upload wait.",
+      "formats": "MP4, MOV, WEBM, M4V videos",
       "defaultClipsMode": "full",
       "seoGuide": {
         "kicker": "Zero-Upload Video Audio Extractor",
@@ -390,12 +506,12 @@
       "category": "Convert",
       "tone": "teal",
       "icon": "mic",
-      "shortName": "Voice Memos to MP3",
-      "badge": "M4A / WAV",
+      "shortName": "Voice Recording to MP3",
+      "badge": "Voice Memos",
       "popular": false,
-      "title": "Convert iPhone Voice Memos (.m4a & .wav) to MP3",
-      "subtitle": "Convert Apple .m4a voice recordings and uncompressed PCM .wav masters into universally compatible MP3 audio.",
-      "metaDescription": "Convert Apple iPhone .m4a Voice Memos, AAC recordings, and uncompressed WAV files into universally playable MP3 audio locally in your browser.",
+      "title": "Convert iPhone Voice Recording (.M4A & WAV) to MP3",
+      "subtitle": "Turn iPhone Voice Memos (.m4a) and WAV recordings into standard MP3 files that upload and play anywhere.",
+      "metaDescription": "Convert iPhone Voice Memos (.m4a), WAV, and AAC voice recordings into standard MP3 files online in seconds—100% private in your browser.",
       "formats": "M4A, WAV, AAC, FLAC",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -443,12 +559,12 @@
       "category": "Convert",
       "tone": "teal",
       "icon": "compress",
-      "shortName": "Reduce File Size",
-      "badge": "Bitrate Fit",
+      "shortName": "Make Audio File Smaller",
+      "badge": "Under 5–25 MB",
       "popular": false,
-      "title": "Compress MP3 & Reduce Audio File Size Online",
-      "subtitle": "Calculate the highest-fidelity MP3 bitrate that fits strict upload size caps for messaging apps, email, and web portals.",
-      "metaDescription": "Shrink large MP3, WAV, M4A, and voice recordings to fit under 5 MB, 10 MB, or 25 MB upload limits for email, Discord, WhatsApp, and web forms.",
+      "title": "Make Audio or MP3 File Size Smaller Online (Under 5–25 MB)",
+      "subtitle": "Shrink large audio files so they easily send on email, WhatsApp, Discord, or strict website upload forms.",
+      "metaDescription": "Make large MP3, WAV, and voice recording files smaller online (under 5 MB, 10 MB, or 25 MB) for email, WhatsApp, Discord, and form uploads.",
       "formats": "MP3, WAV, M4A, MP4, OPUS",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -496,12 +612,12 @@
       "category": "Fix & Enhance",
       "tone": "amber",
       "icon": "volume",
-      "shortName": "Make Audio Louder",
-      "badge": "Peak Limiter",
+      "shortName": "Make Quiet Audio Louder",
+      "badge": "Up to 350%",
       "popular": false,
-      "title": "MP3 Volume Booster — Make Quiet Audio Louder",
-      "subtitle": "Increase gain on quiet lectures, interviews, and voice notes with transparent soft-clip limiting to prevent digital distortion.",
-      "metaDescription": "Boost quiet voice recordings, lectures, interviews, and MP3 files up to 350% louder online with soft-clip peak limiting to prevent distortion.",
+      "title": "Make Quiet Audio or Voice Recording Louder (Volume Booster)",
+      "subtitle": "Boost low-volume voice notes, class lectures, interviews, and songs up to 350% louder without crackling.",
+      "metaDescription": "Make quiet MP3s, voice recordings, and videos up to 350% louder online for free without crackling or distortion.",
       "formats": "MP3, M4A, OPUS, MP4, WAV",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -549,12 +665,12 @@
       "category": "Fix & Enhance",
       "tone": "amber",
       "icon": "trim-silence",
-      "shortName": "Remove Silence",
-      "badge": "Auto-Gate",
+      "shortName": "Remove Long Pauses",
+      "badge": "Auto-Trim",
       "popular": false,
-      "title": "Remove Silence & Dead Air from Audio Online",
-      "subtitle": "Analyze ambient noise floor and strip extended dead air from lectures and podcasts while preserving natural speech cadence.",
-      "metaDescription": "Automatically detect and strip long silent pauses from lectures, podcasts, meetings, and voice memos while keeping natural speech flow intact.",
+      "title": "Automatically Remove Pauses & Silence from Audio Online",
+      "subtitle": "Cut out long empty pauses from lectures, meetings, and voice recordings automatically while keeping speech natural.",
+      "metaDescription": "Automatically remove long silent pauses and dead air from lectures, podcasts, and voice recordings online while keeping speech natural.",
       "formats": "MP3, M4A, OPUS, MP4, WAV",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -602,12 +718,12 @@
       "category": "Fix & Enhance",
       "tone": "amber",
       "icon": "headphones",
-      "shortName": "Fix One-Ear Audio",
-      "badge": "Channel Balance",
+      "shortName": "Fix One-Ear Sound",
+      "badge": "Both Ears Fix",
       "popular": false,
-      "title": "Fix Audio Playing in Only One Ear (Stereo to Mono)",
-      "subtitle": "Detect single-sided microphone channels and sum active signal evenly across left and right outputs without gain loss.",
-      "metaDescription": "Fix left-only or right-only microphone recordings instantly. Convert unbalanced stereo audio to balanced dual-ear MP3 without losing volume.",
+      "title": "Fix Sound Playing in Only One Ear (Both Ears Audio Fix)",
+      "subtitle": "Fix audio or video recordings where sound only plays in the left or right earphone so both ears play evenly.",
+      "metaDescription": "Fix audio playing in only one ear online for free. Make left-only or right-only recordings play clearly in both headphones at full volume.",
       "formats": "MP3, MP4, MOV, M4A, WAV",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -655,12 +771,12 @@
       "category": "Fix & Enhance",
       "tone": "amber",
       "icon": "tempo",
-      "shortName": "Change Speed & Reverb",
-      "badge": "Time & Space",
+      "shortName": "Change Song Speed & Reverb",
+      "badge": "Slowed + Reverb",
       "popular": false,
-      "title": "Slowed & Reverb Maker + Audio Speed Changer",
-      "subtitle": "Adjust playback rate for rehearsal or study, with optional stereo impulse-response convolution reverb.",
-      "metaDescription": "Create ambient 0.85x slowed and reverb MP3 mixes, slow down dance choreography tracks to 0.75x, or speed up lecture recordings up to 1.5x online.",
+      "title": "Slow Down or Speed Up a Song Online (Slowed + Reverb)",
+      "subtitle": "Make aesthetic slowed + reverb songs, slow down fast music for dance practice, or speed up long lectures.",
+      "metaDescription": "Slow down or speed up any song or recording online. Make dreamy 0.85x slowed + reverb mixes, 0.75x dance practice tracks, or 1.5x fast lectures.",
       "formats": "MP3, M4A, WAV, MP4",
       "defaultClipsMode": "full",
       "seoGuide": {
@@ -708,12 +824,12 @@
       "category": "Cut & Mix",
       "tone": "blue",
       "icon": "repeat",
-      "shortName": "Repeat Audio",
-      "badge": "Crossfaded Loop",
+      "shortName": "Repeat Song or Mantra",
+      "badge": "2× to 15× Loop",
       "popular": false,
-      "title": "Audio Looper — Repeat MP3, Beats & Mantras Online",
-      "subtitle": "Extend short instrumentals, rhythms, or spoken phrases into seamless multi-cycle MP3 tracks.",
-      "metaDescription": "Loop short audio clips, beats, chants, or mantras 2x to 15x into one seamless extended MP3 file with click-free crossfaded transitions.",
+      "title": "Repeat a Song, Beat or Mantra Multiple Times into One MP3",
+      "subtitle": "Repeat any short song clip, chant, devotional mantra, or beat up to 15 times into one continuous MP3.",
+      "metaDescription": "Repeat any short song clip, devotional mantra, chant, or beat 2x to 15x into one continuous MP3 file online with smooth transitions.",
       "formats": "MP3, M4A, WAV, OPUS, MP4",
       "defaultClipsMode": "full",
       "seoGuide": {

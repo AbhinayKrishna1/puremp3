@@ -155,8 +155,21 @@
   }
 
   function createBuffer(numChannels, length, sampleRate) {
-    const ctx = getAudioContext();
-    return ctx.createBuffer(Math.max(1, numChannels), Math.max(1, length), sampleRate || ctx.sampleRate);
+    const chCount = Math.max(1, numChannels);
+    const safeLen = Math.max(1, length);
+    const sr = sampleRate || 44100;
+    if (global.AudioContext || global.webkitAudioContext) {
+      const ctx = getAudioContext();
+      return ctx.createBuffer(chCount, safeLen, sampleRate || ctx.sampleRate);
+    }
+    const chans = Array.from({ length: chCount }, () => new Float32Array(safeLen));
+    return {
+      numberOfChannels: chCount,
+      length: safeLen,
+      sampleRate: sr,
+      duration: safeLen / sr,
+      getChannelData: (c) => chans[c],
+    };
   }
 
   function sliceAudioBuffer(buffer, startSec, endSec, fadeSec = 0.015) {
@@ -466,6 +479,219 @@
     return await mergeAudioBuffers(Array.from({ length: count }, () => buffer), 0.08, false);
   }
 
+  function softLimitSample(x) {
+    const abs = Math.abs(x);
+    if (abs <= 0.78) return x;
+    const sign = x < 0 ? -1 : 1;
+    return sign * (0.78 + 0.21 * Math.tanh((abs - 0.78) / 0.22));
+  }
+
+  function makeBiquadCoeffs(type, freqHz, sampleRate, q = 0.7071, gainDb = 0) {
+    const nyquist = sampleRate * 0.49;
+    const f0 = Math.max(20, Math.min(nyquist, freqHz));
+    const w0 = (2 * Math.PI * f0) / sampleRate;
+    const cosW0 = Math.cos(w0);
+    const sinW0 = Math.sin(w0);
+    const alpha = sinW0 / (2 * Math.max(0.1, q));
+
+    let b0;
+    let b1;
+    let b2;
+    let a0;
+    let a1;
+    let a2;
+
+    if (type === 'lowpass') {
+      b0 = (1 - cosW0) * 0.5;
+      b1 = 1 - cosW0;
+      b2 = (1 - cosW0) * 0.5;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+    } else if (type === 'highpass') {
+      b0 = (1 + cosW0) * 0.5;
+      b1 = -(1 + cosW0);
+      b2 = (1 + cosW0) * 0.5;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+    } else {
+      // Peaking EQ (bell boost or vocal notch cut)
+      const A = Math.pow(10, gainDb / 40);
+      b0 = 1 + alpha * A;
+      b1 = -2 * cosW0;
+      b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha / A;
+    }
+
+    return {
+      b0: b0 / a0,
+      b1: b1 / a0,
+      b2: b2 / a0,
+      a1: a1 / a0,
+      a2: a2 / a0,
+      x1: 0,
+      x2: 0,
+      y1: 0,
+      y2: 0,
+    };
+  }
+
+  function stepBiquad(stateObj, x) {
+    const y =
+      stateObj.b0 * x +
+      stateObj.b1 * stateObj.x1 +
+      stateObj.b2 * stateObj.x2 -
+      stateObj.a1 * stateObj.y1 -
+      stateObj.a2 * stateObj.y2;
+    stateObj.x2 = stateObj.x1;
+    stateObj.x1 = x;
+    stateObj.y2 = stateObj.y1;
+    stateObj.y1 = y;
+    return y;
+  }
+
+  /**
+   * Remove Vocals (Karaoke Instrumental Maker):
+   * Decomposes stereo audio into Mid/Side, preserves sub-bass (<145 Hz) and high cymbal air
+   * (>7.2 kHz) from the center channel so kick drums and basslines stay full, cancels the
+   * center-panned vocal band, and reconstructs wide stereo output.
+   */
+  function removeVocalsKaraoke(buffer, mode = 'balanced') {
+    const sr = buffer.sampleRate || 44100;
+    const len = buffer.length;
+
+    const presets = {
+      practice: { vocalCut: 0.68, bassHz: 155, airHz: 6800, stereoBoost: 1.08 },
+      balanced: { vocalCut: 0.9, bassHz: 145, airHz: 7200, stereoBoost: 1.15 },
+      max: { vocalCut: 1.0, bassHz: 130, airHz: 8000, stereoBoost: 1.22 },
+    };
+    const cfg = presets[mode] || presets.balanced;
+
+    if (buffer.numberOfChannels < 2) {
+      // Mono fallback: attenuate primary vocal formant bands while keeping bass & highs
+      const outMono = createBuffer(1, len, sr);
+      const src = buffer.getChannelData(0);
+      const dst = outMono.getChannelData(0);
+      const cutDb = -12 * cfg.vocalCut;
+      const eq1 = makeBiquadCoeffs('peaking', 950, sr, 0.85, cutDb);
+      const eq2 = makeBiquadCoeffs('peaking', 2450, sr, 0.95, cutDb);
+      for (let i = 0; i < len; i++) {
+        dst[i] = softLimitSample(stepBiquad(eq2, stepBiquad(eq1, src[i])));
+      }
+      return outMono;
+    }
+
+    const out = createBuffer(2, len, sr);
+    const chL = buffer.getChannelData(0);
+    const chR = buffer.getChannelData(1);
+    const outL = out.getChannelData(0);
+    const outR = out.getChannelData(1);
+
+    const lpBass1 = makeBiquadCoeffs('lowpass', cfg.bassHz, sr, 0.7071);
+    const lpBass2 = makeBiquadCoeffs('lowpass', cfg.bassHz, sr, 0.7071);
+    const hpAir = makeBiquadCoeffs('highpass', cfg.airHz, sr, 0.7071);
+    const midKeepRatio = Math.max(0, 1 - cfg.vocalCut);
+
+    for (let i = 0; i < len; i++) {
+      const mid = (chL[i] + chR[i]) * 0.5;
+      const side = (chL[i] - chR[i]) * 0.5;
+
+      const subBass = stepBiquad(lpBass2, stepBiquad(lpBass1, mid));
+      const nonBassMid = mid - subBass;
+      const highAir = stepBiquad(hpAir, nonBassMid);
+      const vocalBandMid = nonBassMid - highAir;
+
+      const keptMid = subBass + highAir * 0.55 + vocalBandMid * midKeepRatio;
+      const wideSide = side * cfg.stereoBoost;
+
+      outL[i] = softLimitSample(keptMid + wideSide);
+      outR[i] = softLimitSample(keptMid - wideSide);
+    }
+
+    return out;
+  }
+
+  /**
+   * Isolate Vocals / Remove Background Music:
+   * Uses smooth Mid/Side center-correlation gating to suppress wide stereo accompaniment
+   * combined with a 4th-order vocal formant bandpass (strips sub-bass kick/bassline and
+   * high cymbal wash) plus vocal presence lift.
+   */
+  function isolateVocalsRemoveMusic(buffer, mode = 'singing') {
+    const sr = buffer.sampleRate || 44100;
+    const len = buffer.length;
+
+    const presets = {
+      natural: { hpHz: 105, lpHz: 8200, presenceHz: 2500, presenceDb: 2.0, sideSuppress: 0.65 },
+      singing: { hpHz: 135, lpHz: 6200, presenceHz: 2400, presenceDb: 3.2, sideSuppress: 0.88 },
+      speech: { hpHz: 170, lpHz: 4500, presenceHz: 2100, presenceDb: 4.2, sideSuppress: 0.94 },
+    };
+    const cfg = presets[mode] || presets.singing;
+
+    const outChannels = buffer.numberOfChannels >= 2 ? 2 : 1;
+    const out = createBuffer(outChannels, len, sr);
+
+    const hp1 = makeBiquadCoeffs('highpass', cfg.hpHz, sr, 0.7071);
+    const hp2 = makeBiquadCoeffs('highpass', cfg.hpHz, sr, 0.7071);
+    const lp1 = makeBiquadCoeffs('lowpass', cfg.lpHz, sr, 0.7071);
+    const lp2 = makeBiquadCoeffs('lowpass', cfg.lpHz, sr, 0.7071);
+    const presenceEq = makeBiquadCoeffs('peaking', cfg.presenceHz, sr, 1.05, cfg.presenceDb);
+
+    if (outChannels === 1) {
+      const src = buffer.getChannelData(0);
+      const dst = out.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        let v = stepBiquad(hp2, stepBiquad(hp1, src[i]));
+        v = stepBiquad(lp2, stepBiquad(lp1, v));
+        v = stepBiquad(presenceEq, v);
+        dst[i] = softLimitSample(v * 1.15);
+      }
+      return out;
+    }
+
+    const chL = buffer.getChannelData(0);
+    const chR = buffer.getChannelData(1);
+    const outL = out.getChannelData(0);
+    const outR = out.getChannelData(1);
+
+    const attackCoeff = Math.exp(-1 / Math.max(1, sr * 0.005));
+    const releaseCoeff = Math.exp(-1 / Math.max(1, sr * 0.045));
+    const maskSmoothCoeff = Math.exp(-1 / Math.max(1, sr * 0.012));
+
+    let midEnv = 0;
+    let sideEnv = 0;
+    let smoothGain = 1;
+    const floorRatio = (1 - cfg.sideSuppress) * 0.35;
+    const residualSideScale = (1 - cfg.sideSuppress) * 0.25;
+
+    for (let i = 0; i < len; i++) {
+      const mid = (chL[i] + chR[i]) * 0.5;
+      const side = (chL[i] - chR[i]) * 0.5;
+
+      const absM = Math.abs(mid);
+      const absS = Math.abs(side);
+      midEnv = absM > midEnv ? attackCoeff * midEnv + (1 - attackCoeff) * absM : releaseCoeff * midEnv + (1 - releaseCoeff) * absM;
+      sideEnv = absS > sideEnv ? attackCoeff * sideEnv + (1 - attackCoeff) * absS : releaseCoeff * sideEnv + (1 - releaseCoeff) * absS;
+
+      const centerRatio = midEnv / (midEnv + sideEnv * cfg.sideSuppress * 1.85 + 1e-6);
+      const targetGain = floorRatio + centerRatio * (1 - floorRatio);
+      smoothGain = maskSmoothCoeff * smoothGain + (1 - maskSmoothCoeff) * targetGain;
+
+      let v = stepBiquad(hp2, stepBiquad(hp1, mid * smoothGain));
+      v = stepBiquad(lp2, stepBiquad(lp1, v));
+      v = stepBiquad(presenceEq, v) * 1.18;
+
+      const subtleSide = side * residualSideScale * smoothGain;
+      outL[i] = softLimitSample(v + subtleSide);
+      outR[i] = softLimitSample(v - subtleSide);
+    }
+
+    return out;
+  }
+
   function floatTo16BitPCM(float32Array) {
     const int16 = new Int16Array(float32Array.length);
     for (let i = 0; i < float32Array.length; i++) {
@@ -621,6 +847,8 @@
     removeDeadSilence,
     applySpeedAndReverb,
     loopAudioBuffer,
+    removeVocalsKaraoke,
+    isolateVocalsRemoveMusic,
     encodeAudioToMp3,
     createZipArchive,
   };

@@ -40,6 +40,12 @@ export function applyConfigDefaults(cfg) {
     state.loopCount = ad.loopPresets[Math.min(1, ad.loopPresets.length - 1)];
   }
 
+  const defKaraoke = (ad.vocalRemovePresets || []).find((x) => x.default) || (ad.vocalRemovePresets || [])[0];
+  if (defKaraoke) state.vocalRemoveMode = defKaraoke.mode;
+
+  const defIsolate = (ad.vocalIsolatePresets || []).find((x) => x.default) || (ad.vocalIsolatePresets || [])[0];
+  if (defIsolate) state.vocalIsolateMode = defIsolate.mode;
+
   // Seed proportional initial clips based on a reference 120s window until real media loads
   seedClipsForDuration(120);
 }

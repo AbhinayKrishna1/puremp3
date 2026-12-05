@@ -603,5 +603,55 @@ export function renderToolSpecificControls() {
     return;
   }
 
+  if (id === 'karaoke') {
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="section-label"><span>Vocal Cancellation Depth &amp; Sub-Bass Crossover</span></div>
+      <div class="choice-grid-auto">
+        ${(ad.vocalRemovePresets || [])
+          .map(
+            (kp) => `
+          <button type="button" class="choice-card ${state.vocalRemoveMode === kp.mode ? 'selected' : ''}" data-kmode="${escapeHTML(kp.mode)}">
+            <div class="text-sm font-bold">${escapeHTML(kp.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(kp.sub)}</div>
+          </button>`
+          )
+          .join('')}
+      </div>
+    `;
+    box.querySelectorAll('[data-kmode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.vocalRemoveMode = b.getAttribute('data-kmode');
+        renderToolSpecificControls();
+      })
+    );
+    return;
+  }
+
+  if (id === 'vocals') {
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="section-label"><span>Vocal Isolation &amp; Background Music Suppression</span></div>
+      <div class="choice-grid-auto">
+        ${(ad.vocalIsolatePresets || [])
+          .map(
+            (vp) => `
+          <button type="button" class="choice-card ${state.vocalIsolateMode === vp.mode ? 'selected' : ''}" data-vmode="${escapeHTML(vp.mode)}">
+            <div class="text-sm font-bold">${escapeHTML(vp.label)}</div>
+            <div class="text-xs text-muted">${escapeHTML(vp.sub)}</div>
+          </button>`
+          )
+          .join('')}
+      </div>
+    `;
+    box.querySelectorAll('[data-vmode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.vocalIsolateMode = b.getAttribute('data-vmode');
+        renderToolSpecificControls();
+      })
+    );
+    return;
+  }
+
   box.classList.add('hidden');
 }
