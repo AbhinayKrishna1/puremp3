@@ -32,6 +32,8 @@ export const state = {
   playbackRate: 0.85,
   reverbAmount: 0.4,
   loopCount: 3,
+  vocalRemoveMode: 'balanced',
+  vocalIsolateMode: 'singing',
 
   mainDownloadBlob: null,
   mainDownloadFilename: '',
