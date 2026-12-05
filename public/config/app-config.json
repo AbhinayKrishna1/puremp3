@@ -142,7 +142,26 @@
       { "mode": "singing", "label": "Singing & Acapella Focus", "sub": "Strips wide music, sub-bass & hi-hats", "default": true },
       { "mode": "speech", "label": "Speech & Dialogue Clarity", "sub": "Tightest background music cut for voice", "default": false },
       { "mode": "natural", "label": "Gentle Music Reduction", "sub": "Warm vocal tone with softer backing", "default": false }
-    ]
+    ],
+    "aiVocalModel": {
+      "enabled": true,
+      "id": "kim-vocal-2-mdx",
+      "name": "Kim_Vocal_2 (UVR MDX-Net Neural AI)",
+      "onnxRuntimeMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.min.mjs",
+      "onnxWasmBase": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/",
+      "modelUrls": [
+        "https://huggingface.co/Politrees/UVR_resources/resolve/main/MDXNet_models/Kim_Vocal_2.onnx",
+        "https://huggingface.co/seanghay/uvr_models/resolve/main/Kim_Vocal_2.onnx",
+        "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/Kim_Vocal_2.onnx"
+      ],
+      "sampleRate": 44100,
+      "nFft": 7680,
+      "hopLength": 1024,
+      "dimF": 3072,
+      "dimT": 256,
+      "compensate": 1.009,
+      "chunkOverlap": 0.2
+    }
   },
   "legalPages": [
     {

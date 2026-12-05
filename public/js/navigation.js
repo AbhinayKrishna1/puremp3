@@ -1,8 +1,9 @@
 import { global, state, $ } from './state.js';
 import { drawWaveform, renderTrimModeUI, renderMedleyList } from './media.js';
-import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP } from './processing.js';
+import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 import { refreshSlidingPills } from './hover-fx.js';
+import { separateStemsSmart } from './ai-vocal-client.js';
 
 let searchQuery = '';
 
@@ -959,20 +960,26 @@ export function renderToolSpecificControls() {
       try {
         if (!state.cachedStems || state.cachedStems.sourceBuffer !== state.decodedBuffer) {
           pausedOffset = 0;
-          playLiveBtn.textContent = 'Preparing (0%)...';
-          const separated = await global.PureAudioEngine.separateVocalAndMusicStems(state.decodedBuffer, (pct) => {
-            playLiveBtn.textContent = `Preparing (${pct}%)...`;
+          playLiveBtn.textContent = 'AI Separating (0%)...';
+          setProgress(2, 'Starting In-Browser AI Vocal Separator...');
+          const separated = await separateStemsSmart(state.decodedBuffer, (pct, label) => {
+            playLiveBtn.textContent = `AI Separating (${pct}%)...`;
+            setProgress(pct, label || `AI Separating Voice & Music (${pct}%)...`);
           });
+          $('progress-panel').classList.add('hidden');
           state.cachedStems = { sourceBuffer: state.decodedBuffer, ...separated };
         }
         playLiveBtn.disabled = false;
         if (liveHint) {
-          liveHint.textContent = 'Move the Music or Voice slider while listening to hear changes live!';
+          liveHint.textContent = state.cachedStems.isAiSeparated
+            ? 'AI Separated! Move Music or Voice slider live while listening — 0 wait when exporting MP3!'
+            : 'Move the Music or Voice slider while listening to hear changes live!';
         }
         const totalDur = state.cachedStems.vocalBuffer.duration;
         const resumeAt = pausedOffset >= totalDur - 0.25 ? 0 : pausedOffset;
         startLivePlaybackFrom(resumeAt);
       } catch (err) {
+        $('progress-panel').classList.add('hidden');
         liveStemPlaying = false;
         clearSeekTimer();
         playLiveBtn.disabled = false;

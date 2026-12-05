@@ -1,6 +1,7 @@
 import { global, state, $ } from './state.js';
 import { revokeOldUrls, makeDownloadUrl, triggerBlobDownload } from './downloads.js';
 import { trackConversionStat, requireProAccess } from './backend.js';
+import { separateStemsSmart } from './ai-vocal-client.js';
 
 export function updateInspectorSummary() {
   const tool = state.activeTool;
@@ -79,11 +80,13 @@ export async function applyActiveToolDSP(buffer, onDspProgress = null) {
     let stems =
       state.cachedStems && state.cachedStems.sourceBuffer === buffer ? state.cachedStems : null;
     if (!stems) {
-      const separated = await global.PureAudioEngine.separateVocalAndMusicStems(buffer, onDspProgress);
+      const separated = await separateStemsSmart(buffer, onDspProgress);
       stems = { sourceBuffer: buffer, ...separated };
       if (buffer === state.decodedBuffer) state.cachedStems = stems;
     }
-    return global.PureAudioEngine.mixSeparatedStems(stems, state.vocalVolumePct, state.musicVolumePct);
+    const mixed = global.PureAudioEngine.mixSeparatedStems(stems, state.vocalVolumePct, state.musicVolumePct);
+    mixed.isAiSeparated = Boolean(stems.isAiSeparated);
+    return mixed;
   }
   return buffer;
 }
@@ -250,11 +253,13 @@ export async function runProcessingPipeline() {
       const cfgFade = Number((state.config.audioDefaults && state.config.audioDefaults.clipTransitionFadeSec) || 0.35);
       const xfadeSec = validClips.length > 1 && $('crossfade-clips-chk').checked ? cfgFade : 0.015;
       let combined = await global.PureAudioEngine.mergeAudioBuffers(slices, xfadeSec, false);
-      combined = await applyActiveToolDSP(combined);
+      combined = await applyActiveToolDSP(combined, (dspPct, dspLabel) => {
+        setProgress(15 + dspPct * 0.55, dspLabel || `Separating Voice & Music (${dspPct}%)...`);
+      });
 
       const { kbps, forceMono } = computeTargetBitrate(combined.duration);
       const enc = await global.PureAudioEngine.encodeAudioToMp3(combined, kbps, forceMono, (p) =>
-        setProgress(25 + p * 0.75, `Encoding ${kbps} kbps MP3 (${p}%)...`)
+        setProgress(70 + p * 0.3, `Encoding ${kbps} kbps MP3 (${p}%)...`)
       );
 
       const suffix = validClips.length > 1 ? `merged_${validClips.length}parts` : 'clip';
@@ -274,14 +279,14 @@ export async function runProcessingPipeline() {
       return;
     }
 
-    setProgress(10, `Processing audio with ${state.activeTool.shortName}...`);
-    const processed = await applyActiveToolDSP(state.decodedBuffer, (dspPct) => {
-      setProgress(10 + dspPct * 0.4, `Separating frequencies (${dspPct}%)...`);
+    setProgress(5, `Processing audio with ${state.activeTool.shortName}...`);
+    const processed = await applyActiveToolDSP(state.decodedBuffer, (dspPct, dspLabel) => {
+      setProgress(5 + dspPct * 0.65, dspLabel || `Separating Voice & Music (${dspPct}%)...`);
     });
     const { kbps, forceMono } = computeTargetBitrate(processed.duration);
 
     const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono, (p) =>
-      setProgress(50 + p * 0.5, `Encoding ${kbps} kbps MP3 (${p}%)...`)
+      setProgress(70 + p * 0.3, `Encoding ${kbps} kbps MP3 (${p}%)...`)
     );
 
     let extraNote = '';
@@ -289,9 +294,13 @@ export async function runProcessingPipeline() {
       const savedSec = Math.max(0, origDuration - processed.duration);
       extraNote = ` • Saved ${global.PureAudioEngine.formatDuration(savedSec)} of silence!`;
     } else if (state.activeTool.id === 'karaoke' || state.activeTool.id === 'vocals') {
-      extraNote = processed.isTrueStereoMix === false
-        ? ' • Mono Harmonic Separation'
-        : ' • Stereo Spectral Separation';
+      if (processed.isAiSeparated) {
+        extraNote = ' • Studio Neural AI Separation';
+      } else {
+        extraNote = processed.isTrueStereoMix === false
+          ? ' • Mono Harmonic Separation'
+          : ' • Stereo Spectral Separation';
+      }
     }
 
     presentFinalResult({
