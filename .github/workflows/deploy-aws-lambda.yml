@@ -1,0 +1,144 @@
+name: Deploy AWS Lambda Vocal AI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - 'aws-lambda-vocal/**'
+      - '.github/workflows/deploy-aws-lambda.yml'
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPO: audioslicelab-vocal-ai
+  LAMBDA_FUNCTION: audioslicelab-vocal-ai
+  IAM_ROLE_NAME: audioslicelab-lambda-vocal-role
+
+jobs:
+  deploy-lambda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Missing AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY in GitHub Actions Secrets."
+            exit 1
+          fi
+
+      - name: Set up AWS CLI auth
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR & ensure repository exists
+        id: ecr
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_URI="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPO}"
+          aws ecr describe-repositories --repository-names "$ECR_REPO" >/dev/null 2>&1 || \
+            aws ecr create-repository --repository-name "$ECR_REPO" --image-scanning-configuration scanOnPush=false >/dev/null
+          # Keep only the 2 latest images so ECR storage stays well within the 500 MB free tier!
+          aws ecr put-lifecycle-policy --repository-name "$ECR_REPO" --lifecycle-policy-text '{"rules":[{"rulePriority":1,"description":"Keep last 2 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":2},"action":{"type":"expire"}}]}' >/dev/null
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          echo "ecr_uri=${ECR_URI}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Lambda container image (linux/amd64)
+        run: |
+          IMAGE_TAG="${{ steps.ecr.outputs.ecr_uri }}:latest"
+          docker build --platform linux/amd64 --provenance=false -t "$IMAGE_TAG" ./aws-lambda-vocal
+          docker push "$IMAGE_TAG"
+
+      - name: Ensure IAM execution role & deploy Lambda + Function URL
+        run: |
+          IMAGE_TAG="${{ steps.ecr.outputs.ecr_uri }}:latest"
+
+          if ! aws iam get-role --role-name "$IAM_ROLE_NAME" >/dev/null 2>&1; then
+            aws iam create-role --role-name "$IAM_ROLE_NAME" \
+              --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
+            aws iam attach-role-policy --role-name "$IAM_ROLE_NAME" \
+              --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+            echo "Waiting 12s for new IAM role propagation..."
+            sleep 12
+          fi
+          ROLE_ARN=$(aws iam get-role --role-name "$IAM_ROLE_NAME" --query 'Role.Arn' --output text)
+
+          if aws lambda get-function --function-name "$LAMBDA_FUNCTION" >/dev/null 2>&1; then
+            aws lambda update-function-code --function-name "$LAMBDA_FUNCTION" --image-uri "$IMAGE_TAG" >/dev/null
+            aws lambda wait function-updated --function-name "$LAMBDA_FUNCTION"
+          else
+            # Try max 10240 MB (6 vCPUs) first; automatically fall back to 3008 MB (2 vCPUs) on new AWS Free accounts!
+            if ! aws lambda create-function \
+              --function-name "$LAMBDA_FUNCTION" \
+              --package-type Image \
+              --code ImageUri="$IMAGE_TAG" \
+              --role "$ROLE_ARN" \
+              --timeout 180 \
+              --memory-size 10240 >/dev/null 2>&1; then
+              aws lambda create-function \
+                --function-name "$LAMBDA_FUNCTION" \
+                --package-type Image \
+                --code ImageUri="$IMAGE_TAG" \
+                --role "$ROLE_ARN" \
+                --timeout 180 \
+                --memory-size 3008 >/dev/null
+            fi
+            aws lambda wait function-active-v2 --function-name "$LAMBDA_FUNCTION"
+          fi
+
+          CORS_JSON='{"AllowOrigins":["*"],"AllowMethods":["*"],"AllowHeaders":["*"],"ExposeHeaders":["x-separation-seconds"],"MaxAge":86400}'
+          if aws lambda get-function-url-config --function-name "$LAMBDA_FUNCTION" >/dev/null 2>&1; then
+            FUNC_URL=$(aws lambda update-function-url-config \
+              --function-name "$LAMBDA_FUNCTION" \
+              --auth-type NONE \
+              --cors "$CORS_JSON" \
+              --query 'FunctionUrl' --output text)
+          else
+            FUNC_URL=$(aws lambda create-function-url-config \
+              --function-name "$LAMBDA_FUNCTION" \
+              --auth-type NONE \
+              --cors "$CORS_JSON" \
+              --query 'FunctionUrl' --output text)
+          fi
+
+          # Grant both InvokeFunctionUrl and InvokeFunction permissions required by AWS for public Function URLs
+          aws lambda add-permission \
+            --function-name "$LAMBDA_FUNCTION" \
+            --statement-id PublicFunctionUrlAccess \
+            --action lambda:InvokeFunctionUrl \
+            --principal "*" \
+            --function-url-auth-type NONE >/dev/null 2>&1 || true
+
+          aws lambda add-permission \
+            --function-name "$LAMBDA_FUNCTION" \
+            --statement-id PublicFunctionInvokeViaUrl \
+            --action lambda:InvokeFunction \
+            --principal "*" \
+            --invoked-via-function-url >/dev/null 2>&1 || true
+
+          echo ""
+          echo "============================================================"
+          echo "LIVE AWS LAMBDA VOCAL AI URL: ${FUNC_URL}"
+          echo "============================================================"
+          {
+            echo "## AWS Lambda Vocal AI Deployed!"
+            echo ""
+            echo "Copy this URL and send it in chat (or set as \`awsLambdaUrl\` in \`public/config/app-config.json\`):"
+            echo ""
+            echo "\`\`\`text"
+            echo "${FUNC_URL}"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
