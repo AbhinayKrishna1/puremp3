@@ -316,7 +316,7 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: https:; "
             "media-src 'self' blob:; "
-            "connect-src 'self' https://cdn.jsdelivr.net https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
+            "connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
             "frame-src https://api.razorpay.com https://checkout.razorpay.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; "
             "worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
