@@ -201,9 +201,107 @@ function makeAudioBufferFromChannels(chL, chR, sampleRate, numChannels) {
   };
 }
 
+async function invokeLambdaSlice(sliceBuf, lambdaUrl) {
+  const encoded = await global.PureAudioEngine.encodeAudioToMp3(sliceBuf, 128, false);
+  const res = await global.fetch(lambdaUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'audio/mpeg' },
+    body: encoded.blob,
+  });
+
+  if (!res.ok) {
+    let errText = `AWS Lambda returned HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson && errJson.error) errText = errJson.error;
+    } catch (_) {}
+    throw new Error(errText);
+  }
+
+  const mp3Bytes = await res.arrayBuffer();
+  const dummyFile = new File([mp3Bytes], 'stems.mp3', { type: 'audio/mpeg' });
+  const decodedDual = await global.PureAudioEngine.decodeMediaFile(dummyFile, () => {});
+
+  const halfSamples = Math.floor(decodedDual.length / 2);
+  const outCh = Math.min(2, Math.max(1, decodedDual.numberOfChannels));
+  const vocL = decodedDual.getChannelData(0).slice(0, halfSamples);
+  const vocR = outCh >= 2 ? decodedDual.getChannelData(1).slice(0, halfSamples) : vocL;
+  const musL = decodedDual.getChannelData(0).slice(halfSamples, halfSamples * 2);
+  const musR = outCh >= 2 ? decodedDual.getChannelData(1).slice(halfSamples, halfSamples * 2) : musL;
+
+  return {
+    vocalBuf: makeAudioBufferFromChannels(vocL, vocR, decodedDual.sampleRate, outCh),
+    musicBuf: makeAudioBufferFromChannels(musL, musR, decodedDual.sampleRate, outCh),
+  };
+}
+
+async function separateViaAwsLambda(buffer, rawUrl, onProgress) {
+  const lambdaUrl = rawUrl.trim();
+  const MAX_SLICE_SEC = 75; // ~1.2 MB input / ~2.4 MB output -> safely under AWS Lambda's 6 MB payload ceiling!
+  const CONCURRENCY = 4;    // Run up to 4 parallel Lambda instances simultaneously -> 4x faster full-song completion!
+
+  const totalDur = buffer.duration;
+  const numSlices = Math.max(1, Math.ceil(totalDur / MAX_SLICE_SEC));
+  const sliceDur = totalDur / numSlices;
+
+  const slices = [];
+  for (let i = 0; i < numSlices; i++) {
+    const s = i * sliceDur;
+    const e = Math.min(totalDur, (i + 1) * sliceDur);
+    slices.push(global.PureAudioEngine.sliceAudioBuffer(buffer, s, e, 0.005));
+  }
+
+  if (onProgress) {
+    onProgress(8, `Sending ${numSlices > 1 ? `${numSlices} parallel parts` : 'audio'} to AWS Cloud AI...`);
+  }
+
+  const results = new Array(numSlices);
+  let completed = 0;
+  let nextIdx = 0;
+  const startedAt = Date.now();
+
+  const pulseTimer = setInterval(() => {
+    const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    const baseDone = (completed / numSlices) * 85;
+    const inflight = Math.min(82 / numSlices, 82 * (1 - Math.exp(-sec / 9)) / numSlices);
+    const pct = Math.min(94, Math.round(10 + baseDone + inflight));
+    if (onProgress) {
+      onProgress(pct, `AWS Studio AI separating Voice & Music (${sec}s • ${completed}/${numSlices} parts ready)...`);
+    }
+  }, 600);
+
+  try {
+    const workers = Array.from({ length: Math.min(CONCURRENCY, numSlices) }, async () => {
+      while (nextIdx < numSlices) {
+        const myIdx = nextIdx++;
+        results[myIdx] = await invokeLambdaSlice(slices[myIdx], lambdaUrl);
+        completed++;
+      }
+    });
+    await Promise.all(workers);
+  } finally {
+    clearInterval(pulseTimer);
+  }
+
+  if (onProgress) onProgress(96, 'Stitching separated Voice & Music tracks...');
+  const vocalParts = results.map((r) => r.vocalBuf);
+  const musicParts = results.map((r) => r.musicBuf);
+
+  const vocalFinal = numSlices === 1 ? vocalParts[0] : await global.PureAudioEngine.mergeAudioBuffers(vocalParts, 0.008, false);
+  const musicFinal = numSlices === 1 ? musicParts[0] : await global.PureAudioEngine.mergeAudioBuffers(musicParts, 0.008, false);
+
+  if (onProgress) onProgress(100, 'AWS Studio AI separation complete!');
+  return {
+    vocalBuffer: vocalFinal,
+    musicBuffer: musicFinal,
+    isAiSeparated: true,
+    isTrueStereoMix: vocalFinal.numberOfChannels >= 2,
+  };
+}
+
 export async function separateStemsSmart(buffer, onProgress = null) {
   const aiCfg = state.config && state.config.audioDefaults && state.config.audioDefaults.aiVocalModel;
-  if (!aiCfg || !aiCfg.enabled || typeof global.Worker !== 'function') {
+  if (!aiCfg || !aiCfg.enabled) {
     return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
       if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
     });
@@ -211,6 +309,17 @@ export async function separateStemsSmart(buffer, onProgress = null) {
 
   // Enforce 10 min/day Free & 50 min/day Pro quota before running AI separation
   await authorizeAiQuota(buffer.duration);
+
+  const awsLambdaUrl = String(aiCfg.awsLambdaUrl || '').trim();
+  if (awsLambdaUrl && typeof global.fetch === 'function') {
+    return await separateViaAwsLambda(buffer, awsLambdaUrl, onProgress);
+  }
+
+  if (typeof global.Worker !== 'function') {
+    return await global.PureAudioEngine.separateVocalAndMusicStems(buffer, (pct) => {
+      if (onProgress) onProgress(pct, `Separating Voice & Music (${pct}%)...`);
+    });
+  }
 
   const releaseWakeLock = await acquireScreenWakeLock();
   try {
