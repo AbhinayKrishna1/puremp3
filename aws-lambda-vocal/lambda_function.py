@@ -148,6 +148,13 @@ def json_resp(status: int, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    try:
+        return _handle_request(event)
+    except Exception as exc:
+        return json_resp(500, {"ok": False, "error": f"Separation engine error: {exc}"})
+
+
+def _handle_request(event: dict[str, Any]) -> dict[str, Any]:
     http_info = (event.get("requestContext") or {}).get("http") or {}
     method = (http_info.get("method") or event.get("httpMethod") or "GET").upper()
     path = http_info.get("path") or event.get("rawPath") or "/"
