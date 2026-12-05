@@ -316,7 +316,7 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: https:; "
             "media-src 'self' blob:; "
-            "connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
+            "connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://*.modal.run https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
             "frame-src https://api.razorpay.com https://checkout.razorpay.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; "
             "worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -607,6 +607,68 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
                 "license_key": new_key,
                 "token": sign_token(key_hash, expires_at, self.server.secret),
                 "expires_at": expires_at,
+            })
+        elif path in ("/api/ai/status", "/api/ai/authorize"):
+            pro_cfg = cfg.get("monetization", {}).get("pro", {})
+            free_mins = int(pro_cfg.get("freeAiMinutesPerDay", 10))
+            pro_mins = int(pro_cfg.get("proAiMinutesPerDay", 50))
+            raw_token = str(body.get("token") or "").strip()
+            verified = verify_token(raw_token, self.server.secret) if raw_token else None
+            is_pro = bool(verified)
+
+            day_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            usage_store = getattr(self.server, "_ai_daily_usage", None)
+            if not isinstance(usage_store, dict) or usage_store.get("day") != day_key:
+                usage_store = {"day": day_key, "buckets": {}}
+                self.server._ai_daily_usage = usage_store
+
+            bucket_key = f"pro:{raw_token[-28:]}" if is_pro else f"ip:{self.client_address[0]}"
+            limit_sec = (pro_mins if is_pro else free_mins) * 60
+            used_sec = float(usage_store["buckets"].get(bucket_key, 0.0))
+
+            if path == "/api/ai/status":
+                self._send_json(200, {
+                    "ok": True,
+                    "is_pro": is_pro,
+                    "used_sec": round(used_sec),
+                    "limit_sec": limit_sec,
+                    "remaining_sec": max(0, round(limit_sec - used_sec)),
+                })
+                return
+
+            req_sec = body.get("duration_sec")
+            if not isinstance(req_sec, (int, float)) or isinstance(req_sec, bool) or not 0 < float(req_sec) <= 3300:
+                raise APIError(400, "Track duration must be between 1 second and 55 minutes")
+
+            if used_sec + float(req_sec) > limit_sec:
+                rem_mins = f"{max(0.0, (limit_sec - used_sec) / 60.0):.1f}"
+                if not is_pro:
+                    raise APIError(
+                        402,
+                        f"Free daily AI limit ({free_mins} mins/day) reached ({rem_mins}m left today). Unlock Pro Pass for {pro_mins} mins/day!",
+                    )
+                raise APIError(
+                    429,
+                    f"Daily {pro_mins}-minute Pro AI limit reached ({rem_mins}m left). Quota resets automatically at midnight UTC.",
+                )
+
+            next_used = used_sec + float(req_sec)
+            usage_store["buckets"][bucket_key] = next_used
+
+            modal_secret = os.environ.get("MODAL_API_SECRET", "").strip()
+            ticket = ""
+            if modal_secret:
+                exp = now + 300
+                sig = hmac.new(modal_secret.encode(), f"ASL-AI:{exp}".encode(), hashlib.sha256).hexdigest()
+                ticket = f"{exp}.{sig}"
+
+            self._send_json(200, {
+                "ok": True,
+                "is_pro": is_pro,
+                "used_sec": round(next_used),
+                "limit_sec": limit_sec,
+                "remaining_sec": max(0, round(limit_sec - next_used)),
+                "ticket": ticket,
             })
         elif path == "/api/contact":
             name = self._field(body, "name", 120)
