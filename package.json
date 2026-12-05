@@ -5,6 +5,7 @@
   "scripts": {
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg.mjs",
     "prerender:seo": "node scripts/prerender-seo.mjs",
+    "seo:indexnow": "node scripts/ping-indexnow.mjs",
     "build:cloudflare": "node scripts/prepare-ffmpeg.mjs --cloudflare && node scripts/prerender-seo.mjs",
     "test": "node --test tests/js/*.test.js",
     "test:browser": "playwright test"
