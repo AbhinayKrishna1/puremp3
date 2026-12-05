@@ -202,6 +202,12 @@ export function syncDocumentSeo({ title, description, canonicalPath, jsonLd }) {
   const ogUrl = $('og-url');
   if (ogUrl) ogUrl.setAttribute('content', fullUrl);
 
+  const twTitle = $('twitter-title');
+  if (twTitle && title) twTitle.setAttribute('content', title);
+
+  const twDesc = $('twitter-description');
+  if (twDesc && description) twDesc.setAttribute('content', description);
+
   const ldScript = $('seo-jsonld');
   if (ldScript && jsonLd) {
     ldScript.textContent = JSON.stringify(jsonLd);
@@ -415,6 +421,8 @@ export function navigateHome(pushUrl = true) {
   $('view-workspace').classList.add('hidden');
   const brand = state.config.brand || {};
   const brandName = brand.name || 'Audio Slice Lab';
+  $('hero-heading').textContent = brand.heroHeading || '';
+  $('hero-lead').textContent = brand.heroLead || '';
   syncDocumentSeo({
     title: `${brandName} — ${brand.heroHeading || ''}`,
     description: brand.metaDescription || brand.heroLead || '',
@@ -458,6 +466,8 @@ export function openTool(toolId, pushUrl = true) {
 
   const brand = state.config.brand || {};
   const brandName = brand.name || 'Audio Slice Lab';
+  $('hero-heading').textContent = '';
+  $('hero-lead').textContent = '';
   syncDocumentSeo({
     title: `${tool.title} — ${brandName}`,
     description: tool.metaDescription || tool.subtitle || '',

@@ -255,7 +255,13 @@ export function routeFromPathname() {
   const matchedTool = state.tools.find((t) => t.slug === path);
   if (matchedTool) {
     openTool(matchedTool.id, false);
+  } else if (path === '/' || path === '/index.html') {
+    navigateHome(false);
   } else {
     navigateHome(false);
+    const brandName = (state.config && state.config.brand && state.config.brand.name) || 'Audio Slice Lab';
+    document.title = `Page Not Found (404) — ${brandName}`;
+    $('hero-heading').textContent = 'Page Not Found (404)';
+    $('hero-lead').textContent = `That link does not exist or may have moved. Choose any of our ${state.tools.length} audio & vocal tools below.`;
   }
 }
