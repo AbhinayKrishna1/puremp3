@@ -40,7 +40,7 @@
         }
       ],
       "perks": [
-        "High-Speed GPU Vocal AI: Separate up to 50 mins/day of songs & recordings in seconds (10 mins/day free)",
+        "Extended AI Vocal & Music Separation: Process up to 50 mins/day of songs & recordings (10 mins/day free)",
         "Batch Processing: Convert multiple voice notes or videos simultaneously into one ZIP archive",
         "Extended Medley Sequences: Mix 3+ songs into full Sangeet & stage mashups (up to 2 songs free)",
         "Distraction-Free Studio: Removes all display advertising and upgrade prompts across every workspace"
@@ -148,7 +148,6 @@
     ],
     "aiVocalModel": {
       "enabled": true,
-      "cloudEndpointUrl": "https://abhinaykrishna1--audioslicelab-vocal-ai-api.modal.run",
       "id": "kim-vocal-2-mdx",
       "name": "Kim_Vocal_2 (UVR MDX-Net Neural AI)",
       "onnxRuntimeMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.mjs",
@@ -165,7 +164,7 @@
       "dimF": 3072,
       "dimT": 256,
       "compensate": 1.009,
-      "chunkOverlap": 0.25
+      "chunkOverlap": 0.05
     }
   },
   "legalPages": [

@@ -463,21 +463,12 @@ export default {
       const nextUsed = usedSec + reqSec;
       aiDailyUsageSec.set(bucketKey, nextUsed);
 
-      let ticket = '';
-      const modalSecret = cleanSecret(env.MODAL_API_SECRET);
-      if (modalSecret) {
-        const exp = Math.floor(Date.now() / 1000) + 300;
-        const sig = await hmacSha256Hex(modalSecret, `ASL-AI:${exp}`);
-        ticket = `${exp}.${sig}`;
-      }
-
       return jsonResponse(200, {
         ok: true,
         is_pro: isPro,
         used_sec: Math.round(nextUsed),
         limit_sec: limitSec,
         remaining_sec: Math.max(0, Math.round(limitSec - nextUsed)),
-        ticket,
       });
     }
 

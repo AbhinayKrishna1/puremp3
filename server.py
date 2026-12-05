@@ -316,7 +316,7 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: https:; "
             "media-src 'self' blob:; "
-            "connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://*.modal.run https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
+            "connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://api.razorpay.com https://lumberjack.razorpay.com https://pagead2.googlesyndication.com; "
             "frame-src https://api.razorpay.com https://checkout.razorpay.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; "
             "worker-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -655,20 +655,12 @@ class DynamicAudioSuiteHandler(BaseHTTPRequestHandler):
             next_used = used_sec + float(req_sec)
             usage_store["buckets"][bucket_key] = next_used
 
-            modal_secret = os.environ.get("MODAL_API_SECRET", "").strip()
-            ticket = ""
-            if modal_secret:
-                exp = now + 300
-                sig = hmac.new(modal_secret.encode(), f"ASL-AI:{exp}".encode(), hashlib.sha256).hexdigest()
-                ticket = f"{exp}.{sig}"
-
             self._send_json(200, {
                 "ok": True,
                 "is_pro": is_pro,
                 "used_sec": round(next_used),
                 "limit_sec": limit_sec,
                 "remaining_sec": max(0, round(limit_sec - next_used)),
-                "ticket": ticket,
             })
         elif path == "/api/contact":
             name = self._field(body, "name", 120)
