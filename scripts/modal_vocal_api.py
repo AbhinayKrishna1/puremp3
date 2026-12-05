@@ -6,13 +6,12 @@ Live URL for workspace abhinaykrishna1:
   https://abhinaykrishna1--audioslicelab-vocal-ai-api.modal.run
 """
 
-from __future__ import annotations
-
 import hashlib
 import hmac
 import os
 import subprocess
 import time
+from typing import Any
 
 import modal
 
@@ -99,7 +98,7 @@ def get_warm_engine() -> dict:
     return _ENGINE_CACHE
 
 
-def separate_stereo_pcm(stereo: "np.ndarray", eng: dict) -> "np.ndarray":
+def separate_stereo_pcm(stereo: Any, eng: dict) -> Any:
     import numpy as np
     from numpy.lib.stride_tricks import sliding_window_view
 
