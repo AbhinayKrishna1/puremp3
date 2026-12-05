@@ -10,6 +10,9 @@ on:
       - 'scripts/modal_vocal_api.py'
       - '.github/workflows/deploy-modal.yml'
 
+permissions:
+  contents: read
+
 jobs:
   deploy-modal:
     runs-on: ubuntu-latest
@@ -23,11 +26,15 @@ jobs:
           python-version: '3.11'
 
       - name: Install Modal CLI
-        run: pip install modal
+        run: python -m pip install modal
 
       - name: Deploy GPU Vocal Separator to Modal
-        if: ${{ secrets.MODAL_TOKEN_ID != '' && secrets.MODAL_TOKEN_SECRET != '' }}
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: modal deploy scripts/modal_vocal_api.py
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "MODAL_TOKEN_ID or MODAL_TOKEN_SECRET secret is missing."
+            exit 1
+          fi
+          python -m modal deploy scripts/modal_vocal_api.py
