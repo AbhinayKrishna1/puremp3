@@ -216,15 +216,24 @@ async function separateViaCloudGpu(buffer, endpointUrl, ticket, onProgress) {
     if (onProgress) onProgress(5 + Math.round(p * 0.2), `Preparing compact upload (${p}%)...`);
   });
 
-  if (onProgress) onProgress(30, 'Separating Voice & Music on Cloud GPU (~5–8 seconds)...');
+  if (onProgress) onProgress(25, 'Sending audio to NVIDIA Cloud GPU...');
   const form = new FormData();
   form.append('file', encoded.blob, 'input.mp3');
 
-  let pulsePct = 32;
+  const startedAt = Date.now();
   const pulseTimer = setInterval(() => {
-    pulsePct = Math.min(86, pulsePct + 6);
-    if (onProgress) onProgress(pulsePct, 'Cloud GPU AI separating Voice & Music...');
-  }, 850);
+    const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    // Smooth asymptotic progress (28% -> 94%) with live second counter so it never looks frozen at 86%
+    const smoothPct = Math.min(94, Math.round(28 + 66 * (1 - Math.exp(-elapsedSec / 12))));
+    if (onProgress) {
+      onProgress(
+        smoothPct,
+        elapsedSec <= 8
+          ? `Cloud GPU AI separating Voice & Music (${elapsedSec}s)...`
+          : `Waking Cloud GPU & separating full song (${elapsedSec}s)...`
+      );
+    }
+  }, 600);
 
   let res;
   try {
@@ -286,12 +295,9 @@ export async function separateStemsSmart(buffer, onProgress = null) {
   // Enforce 10 min/day Free & 50 min/day Pro quota before running AI separation
   const { ticket } = await authorizeAiQuota(buffer.duration);
 
+  // When Cloud GPU endpoint is configured, strictly use Cloud GPU (never fall back to slow mobile CPU!)
   if (cloudUrl && typeof global.fetch === 'function') {
-    try {
-      return await separateViaCloudGpu(buffer, cloudUrl, ticket, onProgress);
-    } catch (cloudErr) {
-      console.warn('Cloud GPU unavailable, falling back to on-device AI separator:', cloudErr);
-    }
+    return await separateViaCloudGpu(buffer, cloudUrl, ticket, onProgress);
   }
 
   if (typeof global.Worker !== 'function') {
