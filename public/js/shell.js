@@ -337,15 +337,19 @@ export function renderAdSlots() {
     }
     if (ads.inProgressSlotId) {
       inProg.classList.remove('hidden');
-      inProg.innerHTML = `<div class="ad-label">Sponsored</div><ins class="adsbygoogle" data-ad-client="${ads.clientId}" data-ad-slot="${ads.inProgressSlotId}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
-      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+      if (!inProg.querySelector('ins.adsbygoogle')) {
+        inProg.innerHTML = `<div class="ad-label">Sponsored</div><ins class="adsbygoogle" data-ad-client="${ads.clientId}" data-ad-slot="${ads.inProgressSlotId}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+      }
     } else {
       inProg.classList.add('hidden');
     }
     if (ads.leaderboardSlotId) {
       leader.classList.remove('hidden');
-      leader.innerHTML = `<div class="ad-label">Advertisement</div><ins class="adsbygoogle" data-ad-client="${ads.clientId}" data-ad-slot="${ads.leaderboardSlotId}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
-      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+      if (!leader.querySelector('ins.adsbygoogle')) {
+        leader.innerHTML = `<div class="ad-label">Advertisement</div><ins class="adsbygoogle" data-ad-client="${ads.clientId}" data-ad-slot="${ads.leaderboardSlotId}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+      }
     } else {
       leader.classList.add('hidden');
     }

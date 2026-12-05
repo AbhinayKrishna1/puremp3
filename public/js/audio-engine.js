@@ -9,6 +9,12 @@
 
   let sharedAudioCtx = null;
   let activePreviewSource = null;
+  let activeSecondarySource = null;
+  let liveVocalGainNode = null;
+  let liveMusicGainNode = null;
+  let activePreviewOnEnded = null;
+  let previewStartCtxTime = 0;
+  let previewStartOffsetSec = 0;
 
   function getAudioContext() {
     if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
@@ -22,11 +28,19 @@
   }
 
   function getHardwareSampleRate() {
-    try {
-      return getAudioContext().sampleRate;
-    } catch (_) {
-      return 48000;
+    if (sharedAudioCtx && sharedAudioCtx.sampleRate) {
+      return sharedAudioCtx.sampleRate;
     }
+    return 48000;
+  }
+
+  function pauseDomResultPlayer() {
+    try {
+      if (global.document) {
+        const el = global.document.getElementById('result-audio-player');
+        if (el && !el.paused) el.pause();
+      }
+    } catch (_) {}
   }
 
   function parseTimestamp(input, fallbackSec = 0) {
@@ -123,18 +137,102 @@
     return peaks;
   }
 
+  function isPreviewPlaying() {
+    return Boolean(activePreviewSource);
+  }
+
   function stopPreview() {
-    if (activePreviewSource) {
-      try {
-        activePreviewSource.stop();
-        activePreviewSource.disconnect();
-      } catch (_) {}
-      activePreviewSource = null;
+    const prevCallback = activePreviewOnEnded;
+    activePreviewOnEnded = null;
+    liveVocalGainNode = null;
+    liveMusicGainNode = null;
+    for (const src of [activePreviewSource, activeSecondarySource]) {
+      if (src) {
+        src.onended = null;
+        try {
+          src.stop();
+          src.disconnect();
+        } catch (_) {}
+      }
     }
+    activePreviewSource = null;
+    activeSecondarySource = null;
+    if (typeof prevCallback === 'function') {
+      try {
+        prevCallback();
+      } catch (_) {}
+    }
+  }
+
+  function setLiveStemVolumes(vocalPct, musicPct) {
+    const vGain = Math.max(0, Math.min(2.0, Number(vocalPct) / 100));
+    const mGain = Math.max(0, Math.min(2.0, Number(musicPct) / 100));
+    if (liveVocalGainNode && sharedAudioCtx) {
+      liveVocalGainNode.gain.setTargetAtTime(vGain, sharedAudioCtx.currentTime, 0.015);
+    }
+    if (liveMusicGainNode && sharedAudioCtx) {
+      liveMusicGainNode.gain.setTargetAtTime(mGain, sharedAudioCtx.currentTime, 0.015);
+    }
+  }
+
+  function getPreviewPositionSec() {
+    if (!activePreviewSource || !sharedAudioCtx) return null;
+    return Math.max(0, previewStartOffsetSec + Math.max(0, sharedAudioCtx.currentTime - previewStartCtxTime));
+  }
+
+  function playDualStemPreview(vocalBuffer, musicBuffer, vocalPct = 0, musicPct = 100, startSec = 0, endSec = null, onEnded = null) {
+    stopPreview();
+    pauseDomResultPlayer();
+    const ctx = getAudioContext();
+    const vSrc = ctx.createBufferSource();
+    const mSrc = ctx.createBufferSource();
+    const vGain = ctx.createGain();
+    const mGain = ctx.createGain();
+
+    vSrc.buffer = vocalBuffer;
+    mSrc.buffer = musicBuffer;
+    vGain.gain.value = Math.max(0, Math.min(2.0, Number(vocalPct) / 100));
+    mGain.gain.value = Math.max(0, Math.min(2.0, Number(musicPct) / 100));
+
+    vSrc.connect(vGain);
+    vGain.connect(ctx.destination);
+    mSrc.connect(mGain);
+    mGain.connect(ctx.destination);
+
+    const maxDur = Math.min(vocalBuffer.duration, musicBuffer.duration);
+    const safeStart = Math.max(0, Math.min(maxDur, startSec));
+    const safeEnd = endSec !== null ? Math.max(safeStart + 0.05, Math.min(maxDur, endSec)) : maxDur;
+    const dur = Math.max(0.05, safeEnd - safeStart);
+
+    liveVocalGainNode = vGain;
+    liveMusicGainNode = mGain;
+    activePreviewOnEnded = onEnded;
+
+    vSrc.onended = () => {
+      if (activePreviewSource === vSrc) {
+        activePreviewSource = null;
+        activeSecondarySource = null;
+        liveVocalGainNode = null;
+        liveMusicGainNode = null;
+        const cb = activePreviewOnEnded;
+        activePreviewOnEnded = null;
+        if (typeof cb === 'function') cb();
+      }
+    };
+
+    activePreviewSource = vSrc;
+    activeSecondarySource = mSrc;
+    const launchAt = ctx.currentTime + 0.01;
+    previewStartCtxTime = launchAt;
+    previewStartOffsetSec = safeStart;
+    vSrc.start(launchAt, safeStart, dur);
+    mSrc.start(launchAt, safeStart, dur);
+    return vSrc;
   }
 
   function playBufferSegment(audioBuffer, startSec = 0, endSec = null, onEnded = null) {
     stopPreview();
+    pauseDomResultPlayer();
     const ctx = getAudioContext();
     const src = ctx.createBufferSource();
     src.buffer = audioBuffer;
@@ -145,11 +243,18 @@
       endSec !== null ? Math.max(safeStart + 0.05, Math.min(audioBuffer.duration, endSec)) : audioBuffer.duration;
     const dur = Math.max(0.05, safeEnd - safeStart);
 
+    activePreviewOnEnded = onEnded;
     src.onended = () => {
-      if (activePreviewSource === src) activePreviewSource = null;
-      if (typeof onEnded === 'function') onEnded();
+      if (activePreviewSource === src) {
+        activePreviewSource = null;
+        const cb = activePreviewOnEnded;
+        activePreviewOnEnded = null;
+        if (typeof cb === 'function') cb();
+      }
     };
     activePreviewSource = src;
+    previewStartCtxTime = ctx.currentTime;
+    previewStartOffsetSec = safeStart;
     src.start(0, safeStart, dur);
     return src;
   }
@@ -374,11 +479,11 @@
       frameRms[f] = Math.sqrt(sum / Math.max(1, (end - start) / 2));
     }
 
-    // Dynamically estimate ambient noise floor vs active speech level from sorted RMS distribution
+    // Dynamically estimate true ambient noise floor (5th pct) vs active speech level (90th pct)
     const sorted = Float32Array.from(frameRms).sort();
-    const p15 = sorted[Math.floor(sorted.length * 0.15)] || 0;
-    const p85 = sorted[Math.floor(sorted.length * 0.85)] || 0.05;
-    const adaptiveThreshold = Math.max(0.004, Math.min(p85 * 0.25, p15 * 2.4 + p85 * 0.06));
+    const p05 = sorted[Math.floor(sorted.length * 0.05)] || 0;
+    const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0.05;
+    const adaptiveThreshold = Math.max(0.005, Math.min(p90 * 0.18, p05 * 2.2 + p90 * 0.07));
 
     const isSpeech = new Uint8Array(numFrames);
     for (let f = 0; f < numFrames; f++) {
@@ -395,6 +500,9 @@
         }
         silentRun = 0;
       }
+    }
+    if (silentRun > 0 && silentRun < minSilentFrames) {
+      for (let k = numFrames - silentRun; k < numFrames; k++) isSpeech[k] = 1;
     }
 
     const keepFrame = new Uint8Array(numFrames);
@@ -435,7 +543,7 @@
     const safeRate = Math.max(0.4, Math.min(2.5, playbackRate));
     const sr = buffer.sampleRate || getHardwareSampleRate();
     const outChannels = reverbAmount > 0.01 ? 2 : Math.max(1, Math.min(2, buffer.numberOfChannels));
-    const tailSec = reverbAmount > 0.01 ? 1.8 : 0.05;
+    const tailSec = reverbAmount > 0.01 ? 2.1 : 0.05;
     const outLength = Math.max(1, Math.ceil((buffer.duration / safeRate + tailSec) * sr));
 
     const offline = new OfflineAudioContext(outChannels, outLength, sr);
@@ -446,15 +554,26 @@
     if (reverbAmount > 0.01) {
       const dryGain = offline.createGain();
       const wetGain = offline.createGain();
-      dryGain.gain.value = 1 - reverbAmount * 0.35;
-      wetGain.gain.value = reverbAmount * 0.75;
+      const preDelay = offline.createDelay(0.1);
+      const reverbHp = offline.createBiquadFilter();
+      const reverbLp = offline.createBiquadFilter();
 
-      const irLen = Math.floor(sr * 2.1);
+      dryGain.gain.value = 1 - reverbAmount * 0.28;
+      wetGain.gain.value = reverbAmount * 0.48;
+      preDelay.delayTime.value = 0.022;
+
+      reverbHp.type = 'highpass';
+      reverbHp.frequency.value = 165;
+      reverbLp.type = 'lowpass';
+      reverbLp.frequency.value = 3600;
+
+      const irLen = Math.floor(sr * 2.2);
       const irBuffer = offline.createBuffer(outChannels, irLen, sr);
       for (let c = 0; c < outChannels; c++) {
         const irData = irBuffer.getChannelData(c);
         for (let i = 0; i < irLen; i++) {
-          irData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
+          const env = Math.pow(1 - i / irLen, 2.8) * (i < sr * 0.008 ? i / (sr * 0.008) : 1);
+          irData[i] = (Math.random() * 2 - 1) * env;
         }
       }
 
@@ -463,7 +582,11 @@
 
       src.connect(dryGain);
       dryGain.connect(offline.destination);
-      src.connect(convolver);
+
+      src.connect(preDelay);
+      preDelay.connect(reverbHp);
+      reverbHp.connect(reverbLp);
+      reverbLp.connect(convolver);
       convolver.connect(wetGain);
       wetGain.connect(offline.destination);
     } else {
@@ -471,7 +594,25 @@
     }
 
     src.start(0);
-    return await offline.startRendering();
+    const rendered = await offline.startRendering();
+
+    // Prevent any digital clipping when dry + wet signals sum above 0 dBFS
+    let peak = 0;
+    for (let c = 0; c < rendered.numberOfChannels; c++) {
+      const data = rendered.getChannelData(c);
+      for (let i = 0; i < data.length; i += 4) {
+        const a = Math.abs(data[i]);
+        if (a > peak) peak = a;
+      }
+    }
+    if (peak > 0.96) {
+      const scale = 0.94 / peak;
+      for (let c = 0; c < rendered.numberOfChannels; c++) {
+        const data = rendered.getChannelData(c);
+        for (let i = 0; i < data.length; i++) data[i] *= scale;
+      }
+    }
+    return rendered;
   }
 
   async function loopAudioBuffer(buffer, repeatCount = 3) {
@@ -486,210 +627,434 @@
     return sign * (0.78 + 0.21 * Math.tanh((abs - 0.78) / 0.22));
   }
 
-  function makeBiquadCoeffs(type, freqHz, sampleRate, q = 0.7071, gainDb = 0) {
-    const nyquist = sampleRate * 0.49;
-    const f0 = Math.max(20, Math.min(nyquist, freqHz));
-    const w0 = (2 * Math.PI * f0) / sampleRate;
-    const cosW0 = Math.cos(w0);
-    const sinW0 = Math.sin(w0);
-    const alpha = sinW0 / (2 * Math.max(0.1, q));
+  const STFT_N = 2048;
+  const STFT_HOP = 512;
+  const STFT_BINS = 1025;
+  const STFT_PAD = STFT_N - STFT_HOP;
 
-    let b0;
-    let b1;
-    let b2;
-    let a0;
-    let a1;
-    let a2;
+  const { SINE_WIN, BIT_REV, TWID_COS, TWID_SIN } = (() => {
+    const win = new Float32Array(STFT_N);
+    const rev = new Uint16Array(STFT_N);
+    for (let i = 0; i < STFT_N; i++) {
+      win[i] = Math.sin((Math.PI * (i + 0.5)) / STFT_N);
+      let x = i;
+      let r = 0;
+      for (let b = 0; b < 11; b++) {
+        r = (r << 1) | (x & 1);
+        x >>= 1;
+      }
+      rev[i] = r;
+    }
+    const cos = new Float32Array(STFT_N / 2);
+    const sin = new Float32Array(STFT_N / 2);
+    for (let k = 0; k < STFT_N / 2; k++) {
+      const ang = (-2 * Math.PI * k) / STFT_N;
+      cos[k] = Math.cos(ang);
+      sin[k] = Math.sin(ang);
+    }
+    return { SINE_WIN: win, BIT_REV: rev, TWID_COS: cos, TWID_SIN: sin };
+  })();
 
-    if (type === 'lowpass') {
-      b0 = (1 - cosW0) * 0.5;
-      b1 = 1 - cosW0;
-      b2 = (1 - cosW0) * 0.5;
-      a0 = 1 + alpha;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha;
-    } else if (type === 'highpass') {
-      b0 = (1 + cosW0) * 0.5;
-      b1 = -(1 + cosW0);
-      b2 = (1 + cosW0) * 0.5;
-      a0 = 1 + alpha;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha;
-    } else {
-      // Peaking EQ (bell boost or vocal notch cut)
-      const A = Math.pow(10, gainDb / 40);
-      b0 = 1 + alpha * A;
-      b1 = -2 * cosW0;
-      b2 = 1 - alpha * A;
-      a0 = 1 + alpha / A;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha / A;
+  function fft2048InPlace(re, im, inverse) {
+    for (let i = 0; i < STFT_N; i++) {
+      const j = BIT_REV[i];
+      if (j > i) {
+        const tr = re[i];
+        re[i] = re[j];
+        re[j] = tr;
+        const ti = im[i];
+        im[i] = im[j];
+        im[j] = ti;
+      }
     }
 
-    return {
-      b0: b0 / a0,
-      b1: b1 / a0,
-      b2: b2 / a0,
-      a1: a1 / a0,
-      a2: a2 / a0,
-      x1: 0,
-      x2: 0,
-      y1: 0,
-      y2: 0,
-    };
+    for (let size = 2; size <= STFT_N; size <<= 1) {
+      const half = size >> 1;
+      const step = STFT_N / size;
+      for (let base = 0; base < STFT_N; base += size) {
+        let twIdx = 0;
+        for (let j = 0; j < half; j++, twIdx += step) {
+          const wr = TWID_COS[twIdx];
+          const wi = inverse ? -TWID_SIN[twIdx] : TWID_SIN[twIdx];
+          const a = base + j;
+          const b = a + half;
+          const tr = wr * re[b] - wi * im[b];
+          const ti = wr * im[b] + wi * re[b];
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+      }
+    }
+
+    if (inverse) {
+      const invN = 1 / STFT_N;
+      for (let i = 0; i < STFT_N; i++) {
+        re[i] *= invN;
+        im[i] *= invN;
+      }
+    }
   }
 
-  function stepBiquad(stateObj, x) {
-    const y =
-      stateObj.b0 * x +
-      stateObj.b1 * stateObj.x1 +
-      stateObj.b2 * stateObj.x2 -
-      stateObj.a1 * stateObj.y1 -
-      stateObj.a2 * stateObj.y2;
-    stateObj.x2 = stateObj.x1;
-    stateObj.x1 = x;
-    stateObj.y2 = stateObj.y1;
-    stateObj.y1 = y;
-    return y;
+  function median5(a, b, c, d, e) {
+    let t;
+    if (a > b) { t = a; a = b; b = t; }
+    if (d > e) { t = d; d = e; e = t; }
+    if (a > d) { t = a; a = d; d = t; t = b; b = e; e = t; }
+    if (b > c) { t = b; b = c; c = t; }
+    if (b > d) { t = b; b = d; d = t; }
+    return b > c ? c : b < d ? (c < d ? c : d) : b;
+  }
+
+  function percussiveMedian9(magArr, k) {
+    // Sample 9 bins spanning k-8..k+8 (~350 Hz width) and take middle rank without allocations
+    const k0 = k >= 8 ? k - 8 : 0;
+    const k1 = k >= 6 ? k - 6 : 0;
+    const k2 = k >= 4 ? k - 4 : 0;
+    const k3 = k >= 2 ? k - 2 : 0;
+    const k5 = k + 2 < STFT_BINS ? k + 2 : STFT_BINS - 1;
+    const k6 = k + 4 < STFT_BINS ? k + 4 : STFT_BINS - 1;
+    const k7 = k + 6 < STFT_BINS ? k + 6 : STFT_BINS - 1;
+    const k8 = k + 8 < STFT_BINS ? k + 8 : STFT_BINS - 1;
+    const mA = median5(magArr[k0], magArr[k1], magArr[k2], magArr[k3], magArr[k]);
+    const mB = median5(magArr[k2], magArr[k], magArr[k5], magArr[k6], magArr[k7]);
+    const mC = median5(magArr[k3], magArr[k5], magArr[k6], magArr[k7], magArr[k8]);
+    return mA > mB ? (mB > mC ? mB : mA > mC ? mC : mA) : mA > mC ? mA : mB > mC ? mC : mB;
+  }
+
+  function detectTrueStereoMix(chL, chR) {
+    let midSq = 0;
+    let sideSq = 0;
+    const len = chL.length;
+    const stride = Math.max(1, Math.floor(len / Math.min(len, 48000)));
+    for (let i = 0; i < len; i += stride) {
+      const m = (chL[i] + chR[i]) * 0.5;
+      const s = (chL[i] - chR[i]) * 0.5;
+      midSq += m * m;
+      sideSq += s * s;
+    }
+    return sideSq > midSq * 0.015;
+  }
+
+  function smoothRamp(x, edge0, edge1) {
+    if (x <= edge0) return 0;
+    if (x >= edge1) return 1;
+    const t = (x - edge0) / (edge1 - edge0);
+    return 0.5 - 0.5 * Math.cos(Math.PI * t);
   }
 
   /**
-   * Remove Vocals (Karaoke Instrumental Maker):
-   * Decomposes stereo audio into Mid/Side, preserves sub-bass (<145 Hz) and high cymbal air
-   * (>7.2 kHz) from the center channel so kick drums and basslines stay full, cancels the
-   * center-panned vocal band, and reconstructs wide stereo output.
+   * Single-Pass Complementary Dual-Stem Separator (Voice Stem + Music/Background Stem).
+   * - Zero auto-makeup gain (Voice = 0% on a voice-only class recording stays genuinely silent, never boosted back up!).
+   * - Stereo songs: Zero-phase STFT + 2D Median HPSS + Stereo Azimuth Wiener Separation.
+   * - Mono / Recorded Class / Dual-Mono files: Full 75 Hz – 8.5 kHz human speech & vocal spectral gate + HPSS.
    */
-  function removeVocalsKaraoke(buffer, mode = 'balanced') {
+  async function separateVocalAndMusicStems(buffer, onProgress = null) {
     const sr = buffer.sampleRate || 44100;
     const len = buffer.length;
+    const hasTwoCh = buffer.numberOfChannels >= 2;
+    const srcL = buffer.getChannelData(0);
+    const srcR = hasTwoCh ? buffer.getChannelData(1) : srcL;
+    const isTrueStereo = hasTwoCh && detectTrueStereoMix(srcL, srcR);
 
-    const presets = {
-      practice: { vocalCut: 0.68, bassHz: 155, airHz: 6800, stereoBoost: 1.08 },
-      balanced: { vocalCut: 0.9, bassHz: 145, airHz: 7200, stereoBoost: 1.15 },
-      max: { vocalCut: 1.0, bassHz: 130, airHz: 8000, stereoBoost: 1.22 },
-    };
-    const cfg = presets[mode] || presets.balanced;
+    const paddedLen = len + STFT_PAD * 2 + STFT_N;
+    const numFrames = Math.ceil((len + STFT_PAD) / STFT_HOP) + 2;
 
-    if (buffer.numberOfChannels < 2) {
-      // Mono fallback: attenuate primary vocal formant bands while keeping bass & highs
-      const outMono = createBuffer(1, len, sr);
-      const src = buffer.getChannelData(0);
-      const dst = outMono.getChannelData(0);
-      const cutDb = -12 * cfg.vocalCut;
-      const eq1 = makeBiquadCoeffs('peaking', 950, sr, 0.85, cutDb);
-      const eq2 = makeBiquadCoeffs('peaking', 2450, sr, 0.95, cutDb);
-      for (let i = 0; i < len; i++) {
-        dst[i] = softLimitSample(stepBiquad(eq2, stepBiquad(eq1, src[i])));
+    const vocAccL = new Float32Array(paddedLen);
+    const vocAccR = new Float32Array(paddedLen);
+    const musAccL = new Float32Array(paddedLen);
+    const musAccR = new Float32Array(paddedLen);
+
+    const fftRe = new Float32Array(STFT_N);
+    const fftIm = new Float32Array(STFT_N);
+    const vocLr = new Float32Array(STFT_BINS);
+    const vocLi = new Float32Array(STFT_BINS);
+    const vocRr = new Float32Array(STFT_BINS);
+    const vocRi = new Float32Array(STFT_BINS);
+    const musLr = new Float32Array(STFT_BINS);
+    const musLi = new Float32Array(STFT_BINS);
+    const musRr = new Float32Array(STFT_BINS);
+    const musRi = new Float32Array(STFT_BINS);
+
+    const rawVocalMask = new Float32Array(STFT_BINS);
+    const smoothVocalMask = new Float32Array(STFT_BINS);
+    const ambientFloor = new Float32Array(STFT_BINS);
+    let floorInitialized = false;
+
+    const RING = 5;
+    const slots = Array.from({ length: RING }, () => ({
+      Lr: new Float32Array(STFT_BINS),
+      Li: new Float32Array(STFT_BINS),
+      Rr: new Float32Array(STFT_BINS),
+      Ri: new Float32Array(STFT_BINS),
+      midMag: new Float32Array(STFT_BINS),
+    }));
+
+    function analyzeFrameIntoSlot(fIdx, slot) {
+      const startInSrc = fIdx * STFT_HOP - STFT_PAD;
+      for (let n = 0; n < STFT_N; n++) {
+        const idx = startInSrc + n;
+        const w = SINE_WIN[n];
+        if (idx >= 0 && idx < len) {
+          fftRe[n] = srcL[idx] * w;
+          fftIm[n] = srcR[idx] * w;
+        } else {
+          fftRe[n] = 0;
+          fftIm[n] = 0;
+        }
       }
-      return outMono;
+      fft2048InPlace(fftRe, fftIm, false);
+
+      const { Lr, Li, Rr, Ri, midMag } = slot;
+      Lr[0] = fftRe[0];
+      Li[0] = 0;
+      Rr[0] = fftIm[0];
+      Ri[0] = 0;
+      midMag[0] = Math.abs(0.5 * (Lr[0] + Rr[0]));
+
+      const half = STFT_N >> 1;
+      Lr[half] = fftRe[half];
+      Li[half] = 0;
+      Rr[half] = fftIm[half];
+      Ri[half] = 0;
+      midMag[half] = Math.abs(0.5 * (Lr[half] + Rr[half]));
+
+      for (let k = 1; k < half; k++) {
+        const nk = STFT_N - k;
+        const lr = 0.5 * (fftRe[k] + fftRe[nk]);
+        const li = 0.5 * (fftIm[k] - fftIm[nk]);
+        const rr = 0.5 * (fftIm[k] + fftIm[nk]);
+        const ri = 0.5 * (fftRe[nk] - fftRe[k]);
+        Lr[k] = lr;
+        Li[k] = li;
+        Rr[k] = rr;
+        Ri[k] = ri;
+        midMag[k] = Math.hypot(0.5 * (lr + rr), 0.5 * (li + ri));
+      }
+
+      if (!floorInitialized && fIdx >= 2) {
+        ambientFloor.set(midMag);
+        floorInitialized = true;
+      } else if (floorInitialized) {
+        for (let k = 0; k < STFT_BINS; k++) {
+          const mag = midMag[k];
+          // Fast downward tracking, slow upward drift to track true room noise floor
+          ambientFloor[k] = mag < ambientFloor[k]
+            ? 0.75 * ambientFloor[k] + 0.25 * mag
+            : ambientFloor[k] * 0.996 + mag * 0.004;
+        }
+      }
     }
 
-    const out = createBuffer(2, len, sr);
-    const chL = buffer.getChannelData(0);
-    const chR = buffer.getChannelData(1);
-    const outL = out.getChannelData(0);
-    const outR = out.getChannelData(1);
+    function inverseAndOverlapAdd(specLr, specLi, specRr, specRi, accL, accR, outBase) {
+      const half = STFT_N >> 1;
+      fftRe[0] = specLr[0];
+      fftIm[0] = specRr[0];
+      fftRe[half] = specLr[half];
+      fftIm[half] = specRr[half];
 
-    const lpBass1 = makeBiquadCoeffs('lowpass', cfg.bassHz, sr, 0.7071);
-    const lpBass2 = makeBiquadCoeffs('lowpass', cfg.bassHz, sr, 0.7071);
-    const hpAir = makeBiquadCoeffs('highpass', cfg.airHz, sr, 0.7071);
-    const midKeepRatio = Math.max(0, 1 - cfg.vocalCut);
+      for (let k = 1; k < half; k++) {
+        const nk = STFT_N - k;
+        const lr = specLr[k];
+        const li = specLi[k];
+        const rr = specRr[k];
+        const ri = specRi[k];
+        fftRe[k] = lr - ri;
+        fftIm[k] = li + rr;
+        fftRe[nk] = lr + ri;
+        fftIm[nk] = -li + rr;
+      }
+
+      fft2048InPlace(fftRe, fftIm, true);
+      for (let n = 0; n < STFT_N; n++) {
+        const w = SINE_WIN[n] * 0.5;
+        accL[outBase + n] += fftRe[n] * w;
+        accR[outBase + n] += fftIm[n] * w;
+      }
+    }
+
+    for (let initF = 0; initF < 2; initF++) {
+      analyzeFrameIntoSlot(initF, slots[initF + 2]);
+    }
+    for (const mirrorIdx of [0, 1]) {
+      slots[mirrorIdx].Lr.set(slots[2].Lr);
+      slots[mirrorIdx].Li.set(slots[2].Li);
+      slots[mirrorIdx].Rr.set(slots[2].Rr);
+      slots[mirrorIdx].Ri.set(slots[2].Ri);
+      slots[mirrorIdx].midMag.set(slots[2].midMag);
+    }
+
+    const hzPerBin = sr / STFT_N;
+
+    for (let centerF = 0; centerF < numFrames; centerF++) {
+      const lookaheadF = centerF + 2;
+      const writeSlot = slots[(centerF + 4) % RING];
+      if (lookaheadF < numFrames) {
+        analyzeFrameIntoSlot(lookaheadF, writeSlot);
+      } else {
+        const prevSlot = slots[(centerF + 3) % RING];
+        writeSlot.midMag.set(prevSlot.midMag);
+      }
+
+      const s0 = slots[centerF % RING];
+      const s1 = slots[(centerF + 1) % RING];
+      const sC = slots[(centerF + 2) % RING];
+      const s3 = slots[(centerF + 3) % RING];
+      const s4 = slots[(centerF + 4) % RING];
+      const { Lr, Li, Rr, Ri, midMag } = sC;
+
+      for (let k = 0; k < STFT_BINS; k++) {
+        const freq = k * hzPerBin;
+        if (freq < 80 || freq > 10500) {
+          rawVocalMask[k] = 0;
+          continue;
+        }
+
+        const mr = 0.5 * (Lr[k] + Rr[k]);
+        const mi = 0.5 * (Li[k] + Ri[k]);
+        const srBin = 0.5 * (Lr[k] - Rr[k]);
+        const siBin = 0.5 * (Li[k] - Ri[k]);
+        const m2 = mr * mr + mi * mi;
+        const s2 = srBin * srBin + siBin * siBin;
+
+        const hEst = median5(s0.midMag[k], s1.midMag[k], midMag[k], s3.midMag[k], s4.midMag[k]);
+        const pEst = percussiveMedian9(midMag, k);
+        const h2 = hEst * hEst;
+        const p2 = pEst * pEst;
+        const harmonicRatio = h2 / (h2 + p2 * 1.25 + 1e-14);
+
+        if (isTrueStereo) {
+          // Stereo mix: sub-bass (<105 Hz) & cymbals (>9.5 kHz) + stereo instruments stay in Music; center voice goes to Voice
+          const bandWin = smoothRamp(freq, 98, 165) * (1 - smoothRamp(freq, 7000, 9500));
+          const centerMask = Math.pow(m2 / (m2 + 3.4 * s2 + 1e-14), 1.45);
+          // Protect center kick/snare transients (<2.2 kHz) while capturing upper vocal consonants (2.2–8.5 kHz)
+          const highConsonantBlend = smoothRamp(freq, 2000, 3600);
+          const drumGate = (1 - highConsonantBlend) * (0.16 + 0.84 * harmonicRatio) + highConsonantBlend * (0.82 + 0.18 * harmonicRatio);
+          rawVocalMask[k] = Math.min(1, bandWin * centerMask * drumGate);
+        } else {
+          // Mono / Recorded Class / Dual-Mono: keep <=88 Hz sub-bass in Music, capture full 95 Hz – 8.5 kHz speech & consonants
+          const speechBand = smoothRamp(freq, 94, 106) * (1 - smoothRamp(freq, 7600, 9400));
+          const floor = ambientFloor[k] * 1.45 + 1e-6;
+          const aboveFloor = smoothRamp(midMag[k], floor, floor * 2.4);
+          const upperSpeech = smoothRamp(freq, 180, 420);
+          const sibilantSpeech = smoothRamp(freq, 2200, 3500);
+          const baseVoiceGate = (1 - upperSpeech) * harmonicRatio + upperSpeech * (0.84 + 0.16 * harmonicRatio);
+          const monoVoiceGate = Math.max(baseVoiceGate, sibilantSpeech * 0.985);
+          rawVocalMask[k] = Math.min(0.995, speechBand * Math.max(monoVoiceGate, aboveFloor * 0.97));
+        }
+      }
+
+      // 3-bin smoothing above 215 Hz (k >= 10) prevents musical-noise artifacts while keeping low-bass crossover razor-sharp
+      for (let k = 0; k < 10; k++) {
+        smoothVocalMask[k] = rawVocalMask[k];
+      }
+      smoothVocalMask[STFT_BINS - 1] = rawVocalMask[STFT_BINS - 1];
+      for (let k = 10; k < STFT_BINS - 1; k++) {
+        smoothVocalMask[k] = 0.25 * rawVocalMask[k - 1] + 0.5 * rawVocalMask[k] + 0.25 * rawVocalMask[k + 1];
+      }
+
+      for (let k = 0; k < STFT_BINS; k++) {
+        const vMask = smoothVocalMask[k];
+        const mr = 0.5 * (Lr[k] + Rr[k]);
+        const mi = 0.5 * (Li[k] + Ri[k]);
+        const srBin = 0.5 * (Lr[k] - Rr[k]);
+        const siBin = 0.5 * (Li[k] - Ri[k]);
+
+        // Voice stem: clean centered vocal/speech energy
+        const vr = mr * vMask;
+        const vi = mi * vMask;
+        vocLr[k] = vr;
+        vocLi[k] = vi;
+        vocRr[k] = vr;
+        vocRi[k] = vi;
+
+        // Music/Background stem: exact complementary center remainder + 100% of stereo instruments
+        const keptMr = mr * (1 - vMask);
+        const keptMi = mi * (1 - vMask);
+        musLr[k] = keptMr + srBin;
+        musLi[k] = keptMi + siBin;
+        musRr[k] = keptMr - srBin;
+        musRi[k] = keptMi - siBin;
+      }
+
+      const outBase = centerF * STFT_HOP;
+      inverseAndOverlapAdd(vocLr, vocLi, vocRr, vocRi, vocAccL, vocAccR, outBase);
+      inverseAndOverlapAdd(musLr, musLi, musRr, musRi, musAccL, musAccR, outBase);
+
+      if (centerF > 0 && centerF % 192 === 0) {
+        if (onProgress) onProgress(Math.round((centerF / numFrames) * 100));
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    const outChannels = hasTwoCh ? 2 : 1;
+    const vocalBuffer = createBuffer(outChannels, len, sr);
+    const musicBuffer = createBuffer(outChannels, len, sr);
+
+    const vL = vocalBuffer.getChannelData(0);
+    const vR = outChannels === 2 ? vocalBuffer.getChannelData(1) : null;
+    const mL = musicBuffer.getChannelData(0);
+    const mR = outChannels === 2 ? musicBuffer.getChannelData(1) : null;
 
     for (let i = 0; i < len; i++) {
-      const mid = (chL[i] + chR[i]) * 0.5;
-      const side = (chL[i] - chR[i]) * 0.5;
-
-      const subBass = stepBiquad(lpBass2, stepBiquad(lpBass1, mid));
-      const nonBassMid = mid - subBass;
-      const highAir = stepBiquad(hpAir, nonBassMid);
-      const vocalBandMid = nonBassMid - highAir;
-
-      const keptMid = subBass + highAir * 0.55 + vocalBandMid * midKeepRatio;
-      const wideSide = side * cfg.stereoBoost;
-
-      outL[i] = softLimitSample(keptMid + wideSide);
-      outR[i] = softLimitSample(keptMid - wideSide);
+      const p = i + STFT_PAD;
+      vL[i] = softLimitSample(vocAccL[p]);
+      if (vR) vR[i] = softLimitSample(vocAccR[p]);
+      mL[i] = softLimitSample(musAccL[p]);
+      if (mR) mR[i] = softLimitSample(musAccR[p]);
     }
 
+    return { vocalBuffer, musicBuffer, isTrueStereoMix: isTrueStereo };
+  }
+
+  function mixSeparatedStems(stems, vocalPct = 0, musicPct = 100) {
+    const { vocalBuffer, musicBuffer, isTrueStereoMix } = stems;
+    const len = vocalBuffer.length;
+    const sr = vocalBuffer.sampleRate;
+    const ch = vocalBuffer.numberOfChannels;
+    const vGain = Math.max(0, Math.min(2.0, Number(vocalPct) / 100));
+    const mGain = Math.max(0, Math.min(2.0, Number(musicPct) / 100));
+
+    const out = createBuffer(ch, len, sr);
+    for (let c = 0; c < ch; c++) {
+      const vd = vocalBuffer.getChannelData(c);
+      const md = musicBuffer.getChannelData(c);
+      const dst = out.getChannelData(c);
+      for (let i = 0; i < len; i++) {
+        dst[i] = softLimitSample(vd[i] * vGain + md[i] * mGain);
+      }
+    }
+    out.isTrueStereoMix = isTrueStereoMix;
     return out;
   }
 
-  /**
-   * Isolate Vocals / Remove Background Music:
-   * Uses smooth Mid/Side center-correlation gating to suppress wide stereo accompaniment
-   * combined with a 4th-order vocal formant bandpass (strips sub-bass kick/bassline and
-   * high cymbal wash) plus vocal presence lift.
-   */
-  function isolateVocalsRemoveMusic(buffer, mode = 'singing') {
-    const sr = buffer.sampleRate || 44100;
-    const len = buffer.length;
-
-    const presets = {
-      natural: { hpHz: 105, lpHz: 8200, presenceHz: 2500, presenceDb: 2.0, sideSuppress: 0.65 },
-      singing: { hpHz: 135, lpHz: 6200, presenceHz: 2400, presenceDb: 3.2, sideSuppress: 0.88 },
-      speech: { hpHz: 170, lpHz: 4500, presenceHz: 2100, presenceDb: 4.2, sideSuppress: 0.94 },
+  async function removeVocalsKaraoke(buffer, modeOrMix = 'balanced', onProgress = null) {
+    const presetMap = {
+      practice: { vocalPct: 28, musicPct: 100 },
+      balanced: { vocalPct: 0, musicPct: 100 },
+      max: { vocalPct: 0, musicPct: 105 },
     };
-    const cfg = presets[mode] || presets.singing;
+    const mix =
+      modeOrMix && typeof modeOrMix === 'object'
+        ? modeOrMix
+        : presetMap[modeOrMix] || presetMap.balanced;
+    const stems = await separateVocalAndMusicStems(buffer, onProgress);
+    return mixSeparatedStems(stems, mix.vocalPct ?? 0, mix.musicPct ?? 100);
+  }
 
-    const outChannels = buffer.numberOfChannels >= 2 ? 2 : 1;
-    const out = createBuffer(outChannels, len, sr);
-
-    const hp1 = makeBiquadCoeffs('highpass', cfg.hpHz, sr, 0.7071);
-    const hp2 = makeBiquadCoeffs('highpass', cfg.hpHz, sr, 0.7071);
-    const lp1 = makeBiquadCoeffs('lowpass', cfg.lpHz, sr, 0.7071);
-    const lp2 = makeBiquadCoeffs('lowpass', cfg.lpHz, sr, 0.7071);
-    const presenceEq = makeBiquadCoeffs('peaking', cfg.presenceHz, sr, 1.05, cfg.presenceDb);
-
-    if (outChannels === 1) {
-      const src = buffer.getChannelData(0);
-      const dst = out.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        let v = stepBiquad(hp2, stepBiquad(hp1, src[i]));
-        v = stepBiquad(lp2, stepBiquad(lp1, v));
-        v = stepBiquad(presenceEq, v);
-        dst[i] = softLimitSample(v * 1.15);
-      }
-      return out;
-    }
-
-    const chL = buffer.getChannelData(0);
-    const chR = buffer.getChannelData(1);
-    const outL = out.getChannelData(0);
-    const outR = out.getChannelData(1);
-
-    const attackCoeff = Math.exp(-1 / Math.max(1, sr * 0.005));
-    const releaseCoeff = Math.exp(-1 / Math.max(1, sr * 0.045));
-    const maskSmoothCoeff = Math.exp(-1 / Math.max(1, sr * 0.012));
-
-    let midEnv = 0;
-    let sideEnv = 0;
-    let smoothGain = 1;
-    const floorRatio = (1 - cfg.sideSuppress) * 0.35;
-    const residualSideScale = (1 - cfg.sideSuppress) * 0.25;
-
-    for (let i = 0; i < len; i++) {
-      const mid = (chL[i] + chR[i]) * 0.5;
-      const side = (chL[i] - chR[i]) * 0.5;
-
-      const absM = Math.abs(mid);
-      const absS = Math.abs(side);
-      midEnv = absM > midEnv ? attackCoeff * midEnv + (1 - attackCoeff) * absM : releaseCoeff * midEnv + (1 - releaseCoeff) * absM;
-      sideEnv = absS > sideEnv ? attackCoeff * sideEnv + (1 - attackCoeff) * absS : releaseCoeff * sideEnv + (1 - releaseCoeff) * absS;
-
-      const centerRatio = midEnv / (midEnv + sideEnv * cfg.sideSuppress * 1.85 + 1e-6);
-      const targetGain = floorRatio + centerRatio * (1 - floorRatio);
-      smoothGain = maskSmoothCoeff * smoothGain + (1 - maskSmoothCoeff) * targetGain;
-
-      let v = stepBiquad(hp2, stepBiquad(hp1, mid * smoothGain));
-      v = stepBiquad(lp2, stepBiquad(lp1, v));
-      v = stepBiquad(presenceEq, v) * 1.18;
-
-      const subtleSide = side * residualSideScale * smoothGain;
-      outL[i] = softLimitSample(v + subtleSide);
-      outR[i] = softLimitSample(v - subtleSide);
-    }
-
-    return out;
+  async function isolateVocalsRemoveMusic(buffer, modeOrMix = 'singing', onProgress = null) {
+    const presetMap = {
+      natural: { vocalPct: 100, musicPct: 22 },
+      singing: { vocalPct: 100, musicPct: 0 },
+      speech: { vocalPct: 115, musicPct: 0 },
+    };
+    const mix =
+      modeOrMix && typeof modeOrMix === 'object'
+        ? modeOrMix
+        : presetMap[modeOrMix] || presetMap.singing;
+    const stems = await separateVocalAndMusicStems(buffer, onProgress);
+    return mixSeparatedStems(stems, mix.vocalPct ?? 100, mix.musicPct ?? 0);
   }
 
   function floatTo16BitPCM(float32Array) {
@@ -839,7 +1204,11 @@
     decodeMediaFile,
     extractWaveformPeaks,
     playBufferSegment,
+    playDualStemPreview,
+    getPreviewPositionSec,
+    setLiveStemVolumes,
     stopPreview,
+    isPreviewPlaying,
     sliceAudioBuffer,
     mergeAudioBuffers,
     applyVolumeBoost,
@@ -847,6 +1216,8 @@
     removeDeadSilence,
     applySpeedAndReverb,
     loopAudioBuffer,
+    separateVocalAndMusicStems,
+    mixSeparatedStems,
     removeVocalsKaraoke,
     isolateVocalsRemoveMusic,
     encodeAudioToMp3,

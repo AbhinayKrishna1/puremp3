@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remove Music from Song or Video Online (Keep Only Voice) — Audio Slice Lab</title>
+  <meta id="meta-description" name="description" content="Remove background music from any song, video, or recording online for free. Keep only the clear singing vocals or spoken voice privately on your device." />
+  <link id="canonical-link" rel="canonical" href="https://audioslicelab.com/extract-vocals-remove-music" />
+  <meta property="og:site_name" content="Audio Slice Lab" />
+  <meta property="og:type" content="website" />
+  <meta id="og-title" property="og:title" content="Remove Music from Song or Video Online (Keep Only Voice) — Audio Slice Lab" />
+  <meta id="og-description" property="og:description" content="Remove background music from any song, video, or recording online for free. Keep only the clear singing vocals or spoken voice privately on your device." />
+  <meta id="og-url" property="og:url" content="https://audioslicelab.com/extract-vocals-remove-music" />
+  <meta name="twitter:card" content="summary" />
+  <meta id="adsense-account-meta" name="google-adsense-account" content="ca-pub-5964832942219527" />
+  <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261205d" />
+  <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Remove Music from Song or Video Online (Keep Only Voice)","url":"https://audioslicelab.com/extract-vocals-remove-music","applicationCategory":"MultimediaApplication","operatingSystem":"Any (Web Browser)","description":"Remove background music from any song, video, or recording online for free. Keep only the clear singing vocals or spoken voice privately on your device.","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Audio Slice Lab","item":"https://audioslicelab.com/"},{"@type":"ListItem","position":2,"name":"Remove Music from Song or Video Online (Keep Only Voice)","item":"https://audioslicelab.com/extract-vocals-remove-music"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"When should I pick Speech & Dialogue Clarity vs. Singing & Acapella Focus?","acceptedAnswer":{"@type":"Answer","text":"Speech & Dialogue Clarity uses a tighter 170 Hz to 4.5 kHz human-voice window with stronger side-music suppression—ideal for interviews, lectures, and reels. Singing Focus extends up to 6.2 kHz to preserve musical harmonics."}},{"@type":"Question","name":"Can center-panned drums still be heard lightly behind isolated singing?","acceptedAnswer":{"@type":"Answer","text":"Because instant browser DSP separates audio by stereo placement and vocal frequency formants (with zero cloud upload or large AI downloads), sub-bass kick and wide stereo instruments are heavily suppressed while center snare transients in the vocal range may remain softly audible."}},{"@type":"Question","name":"Can I isolate dialogue from an MP4 or iPhone MOV video?","acceptedAnswer":{"@type":"Answer","text":"Yes. Drop the video file directly to extract and isolate the spoken voice track into a clean MP3."}},{"@type":"Question","name":"Are confidential interviews or private recordings uploaded anywhere?","acceptedAnswer":{"@type":"Answer","text":"Never. All signal processing happens 100% locally inside your browser tab."}}]}]}</script>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
+</head>
+<body>
+
+  <!-- Fluid Enterprise Header (Populated Dynamically from app-config.json) -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a id="brand-home" class="brand-group" href="/">
+        <div id="brand-mark" class="brand-mark" aria-hidden="true">♪</div>
+        <div class="min-w-0">
+          <div id="brand-title" class="brand-title"></div>
+          <div id="brand-sub" class="brand-sub"></div>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <div id="stats-pill" class="trust-pill tabular">
+          <span class="status-dot"></span>
+          <span id="stats-count-text">Private Local Engine Ready</span>
+        </div>
+        <button id="theme-toggle-btn" class="icon-btn" type="button" title="Switch Light / Dark Theme" aria-label="Switch Theme">
+          ☾
+        </button>
+        <button id="pro-header-btn" class="btn-pro" type="button"></button>
+      </div>
+    </div>
+
+    <div class="tool-strip-wrap">
+      <nav id="tool-strip" class="tool-strip" aria-label="Audio Tools"></nav>
+    </div>
+  </header>
+
+  <!-- Intrinsic Self-Aligning Shell -->
+  <main class="app-shell">
+    <div class="enterprise-layout">
+
+      <!-- Auto-Docking Sidebar -->
+      <aside id="desktop-sidebar" class="desktop-sidebar" aria-label="Tool Directory"></aside>
+
+      <!-- Main Fluid Stage -->
+      <div class="main-stage">
+
+        <!-- VIEW 1: DYNAMIC ALL-TOOLS BENTO DIRECTORY -->
+        <section id="view-home" class="hidden">
+          <div class="home-hero">
+            <div class="hero-wave" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div id="hero-eyebrow" class="hero-eyebrow"></div>
+            <h1 id="hero-heading" class="hero-heading">Remove Voice or Music from Songs, Cut Audio &amp; Convert to MP3</h1>
+            <p id="hero-lead" class="hero-lead">Remove the singer&#39;s voice from any song, remove background music to hear only the voice, convert WhatsApp voice notes &amp; videos to MP3, cut song parts, and mix dance medleys—privately in your browser.</p>
+          </div>
+
+          <div id="category-filter" class="category-filter"></div>
+          <div id="tools-bento-grid" class="tools-bento-grid">
+      <a href="/multi-part-mp3-cutter" class="tool-bento-card" data-open-tool="cutter" data-tone="blue" data-idx="0">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Multi-Part</span>
+          </div>
+          <h2 class="tool-card-title">Cut &amp; Join Song Parts</h2>
+          <p class="tool-card-desc">Pick one or several favorite parts from a song or recording—join them into 1 smooth MP3 or save separate clips.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, OPUS, M4A, WAV</span>
+        </div>
+      </a>
+      <a href="/dance-song-mashup-maker" class="tool-bento-card" data-open-tool="medley" data-tone="blue" data-idx="1">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Sangeet &amp; Dance</span>
+          </div>
+          <h2 class="tool-card-title">Mix Songs for Dance</h2>
+          <p class="tool-card-desc">Combine the best parts of multiple songs into one smooth dance or Sangeet performance track with even volume.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>Combine 2+ MP3, MP4, M4A, or WAV files</span>
+        </div>
+      </a>
+      <a href="/whatsapp-opus-to-mp3" class="tool-bento-card" data-open-tool="opus" data-tone="teal" data-idx="2">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Voice Notes</span>
+          </div>
+          <h2 class="tool-card-title">WhatsApp Voice to MP3</h2>
+          <p class="tool-card-desc">Turn WhatsApp voice messages (.opus) into regular MP3 files that play everywhere—privately on your phone or laptop.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>OPUS, OGG, WAPTT voice notes</span>
+        </div>
+      </a>
+      <a href="/vocal-remover-karaoke-maker" class="tool-bento-card" data-open-tool="karaoke" data-tone="amber" data-idx="3">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Music Only</span>
+          </div>
+          <h2 class="tool-card-title">Remove Voice from Song</h2>
+          <p class="tool-card-desc">Remove the singer&#39;s voice from any song so you get just the background music and beats for karaoke or practice.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>Stereo MP3, WAV, FLAC, M4A, MP4</span>
+        </div>
+      </a>
+      <a href="/extract-vocals-remove-music" class="tool-bento-card" data-open-tool="vocals" data-tone="amber" data-idx="4">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge popular">Voice Only</span>
+          </div>
+          <h2 class="tool-card-title">Remove Music from Song</h2>
+          <p class="tool-card-desc">Remove or lower background music from songs, videos, and recordings so you hear only the singing or speaking voice.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, WAV, M4A, OPUS</span>
+        </div>
+      </a>
+      <a href="/mp4-video-to-mp3" class="tool-bento-card" data-open-tool="mp4" data-tone="teal" data-idx="5">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">MP4 / MOV</span>
+          </div>
+          <h2 class="tool-card-title">Video to MP3 Audio</h2>
+          <p class="tool-card-desc">Save just the music or voice from any video file as a clear MP3 in seconds—without uploading large videos.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP4, MOV, WEBM, M4V videos</span>
+        </div>
+      </a>
+      <a href="/iphone-m4a-to-mp3" class="tool-bento-card" data-open-tool="m4a" data-tone="teal" data-idx="6">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Voice Memos</span>
+          </div>
+          <h2 class="tool-card-title">Voice Recording to MP3</h2>
+          <p class="tool-card-desc">Turn iPhone Voice Memos (.m4a) and WAV recordings into standard MP3 files that upload and play anywhere.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>M4A, WAV, AAC, FLAC</span>
+        </div>
+      </a>
+      <a href="/compress-mp3-size" class="tool-bento-card" data-open-tool="compress" data-tone="teal" data-idx="7">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Under 5–25 MB</span>
+          </div>
+          <h2 class="tool-card-title">Make Audio File Smaller</h2>
+          <p class="tool-card-desc">Shrink large audio files so they easily send on email, WhatsApp, Discord, or strict website upload forms.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, WAV, M4A, MP4, OPUS</span>
+        </div>
+      </a>
+      <a href="/mp3-volume-booster" class="tool-bento-card" data-open-tool="booster" data-tone="amber" data-idx="8">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Up to 350%</span>
+          </div>
+          <h2 class="tool-card-title">Make Quiet Audio Louder</h2>
+          <p class="tool-card-desc">Boost low-volume voice notes, class lectures, interviews, and songs up to 350% louder without crackling.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, OPUS, MP4, WAV</span>
+        </div>
+      </a>
+      <a href="/remove-silence-from-audio" class="tool-bento-card" data-open-tool="silence" data-tone="amber" data-idx="9">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Auto-Trim</span>
+          </div>
+          <h2 class="tool-card-title">Remove Long Pauses</h2>
+          <p class="tool-card-desc">Cut out long empty pauses from lectures, meetings, and voice recordings automatically while keeping speech natural.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, OPUS, MP4, WAV</span>
+        </div>
+      </a>
+      <a href="/fix-one-ear-audio-mono" class="tool-bento-card" data-open-tool="mono" data-tone="amber" data-idx="10">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Both Ears Fix</span>
+          </div>
+          <h2 class="tool-card-title">Fix One-Ear Sound</h2>
+          <p class="tool-card-desc">Fix audio or video recordings where sound only plays in the left or right earphone so both ears play evenly.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, MP4, MOV, M4A, WAV</span>
+        </div>
+      </a>
+      <a href="/slowed-and-reverb-maker" class="tool-bento-card" data-open-tool="speed" data-tone="amber" data-idx="11">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">Slowed + Reverb</span>
+          </div>
+          <h2 class="tool-card-title">Change Song Speed &amp; Reverb</h2>
+          <p class="tool-card-desc">Make aesthetic slowed + reverb songs, slow down fast music for dance practice, or speed up long lectures.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, WAV, MP4</span>
+        </div>
+      </a>
+      <a href="/audio-looper" class="tool-bento-card" data-open-tool="looper" data-tone="blue" data-idx="12">
+        <div>
+          <div class="row-between">
+            <span class="tool-card-badge ">2× to 15× Loop</span>
+          </div>
+          <h2 class="tool-card-title">Repeat Song or Mantra</h2>
+          <p class="tool-card-desc">Repeat any short song clip, chant, devotional mantra, or beat up to 15 times into one continuous MP3.</p>
+        </div>
+        <div class="tool-card-footer">
+          <span>MP3, M4A, WAV, OPUS, MP4</span>
+        </div>
+      </a></div>
+
+          <article class="home-guide" aria-labelledby="guide-title">
+            <header class="guide-header">
+              <span class="guide-kicker">A simple guide to better audio</span>
+              <h2 id="guide-title">From recording to ready-to-share MP3</h2>
+              <p>Prepare a voice note, a class recording, or music for a performance with the tool that matches your task. Your original file stays untouched.</p>
+            </header>
+
+            <section class="guide-section" aria-labelledby="how-it-works-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">The basics</span>
+                <h2 id="how-it-works-title">How it works</h2>
+                <p>Three straightforward steps, with your audio processed on your own device.</p>
+              </div>
+              <ol class="guide-steps">
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">01</span>
+                  <h3>Choose a tool and file</h3>
+                  <p>Pick a tool above, then browse for or drop in an audio or video file. For a medley, add your songs. The app reads your selection in your browser rather than uploading it for processing.</p>
+                </li>
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">02</span>
+                  <h3>Make your edits</h3>
+                  <p>Choose the full track or enter start and end times. Depending on the tool, preview a selection, adjust volume, remove long pauses, change speed, or blend tracks with a crossfade.</p>
+                </li>
+                <li>
+                  <span class="guide-step-number" aria-hidden="true">03</span>
+                  <h3>Export and listen</h3>
+                  <p>Select a bitrate and process the audio. Listen before downloading your MP3. Separate clips and batch conversions can be collected in a ZIP file; keep your original until you are happy with the result.</p>
+                </li>
+              </ol>
+            </section>
+
+            <section class="guide-section guide-formats" aria-labelledby="formats-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">Before you begin</span>
+                <h2 id="formats-title">Supported formats</h2>
+                <p>Common audio files include MP3, WAV, M4A, AAC, FLAC, OGG, and Opus voice notes. You can also select video containers such as MP4, MOV, and WebM to extract an audio track.</p>
+              </div>
+              <div class="guide-formats-note">
+                <h3>A note about compatibility</h3>
+                <p>A file extension does not guarantee decoding. Support depends on the audio codec, your browser, and the optional browser-based decoder. Files with no audio, unsupported codecs, or damaged data may fail. Large videos can take longer and need more device memory.</p>
+              </div>
+            </section>
+
+            <section class="guide-section" aria-labelledby="faq-title">
+              <div class="guide-section-heading">
+                <span class="guide-kicker">Good to know</span>
+                <h2 id="faq-title">Frequently asked questions</h2>
+                <p>Quick answers to help you choose the right settings and work with confidence.</p>
+              </div>
+              <div class="guide-faq-grid">
+                <section class="guide-faq">
+                  <h3>Are my audio files uploaded?</h3>
+                  <p>No. Audio decoding, editing, and encoding happen in your browser; the app does not upload your selected media for processing. The site may still request application files and send usage counters. Contact messages and license checks use the backend when available.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Can I convert a video to MP3?</h3>
+                  <p>Yes. Choose the video-to-MP3 tool and select a video containing an audio track. The app extracts the audio, not the picture. If the file cannot be decoded, try another supported file or browser; a MOV extension alone does not ensure compatibility.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>How do I cut or join parts of a recording?</h3>
+                  <p>Open Cut and Join Audio, add timestamp ranges, and preview the parts you need. Merge ranges into one track or export separate clips. Check that each end time is after its start time.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Which MP3 bitrate should I choose?</h3>
+                  <p>Start with 192 kbps for a balance of size and quality. A lower bitrate such as 128 kbps creates a smaller file, while 320 kbps uses more storage. A higher setting cannot restore detail missing from a low-quality original.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Why is a file taking a long time?</h3>
+                  <p>Processing speed depends on file duration, format, device memory, and browser performance. Large videos may require an extra browser decoder. Keep the page open while it works; if processing fails, try a shorter file or free up memory and retry.</p>
+                </section>
+                <section class="guide-faq">
+                  <h3>Do I need an account or a Pro pass?</h3>
+                  <p>You can use the basic single-file tools without an account. Batch conversion is a Pro feature and requires a valid server-verified license. Availability of licensing and contact features depends on the site operator running the backend.</p>
+                </section>
+              </div>
+            </section>
+          </article>
+        </section>
+
+        <!-- VIEW 2: DYNAMIC FOCUSED STUDIO WORKSPACE -->
+        <section id="view-workspace">
+          <div class="workspace-header">
+            <div class="workspace-breadcrumb">
+              <a id="breadcrumb-home" class="breadcrumb-link" href="/">← All 13 Tools</a>
+              <span>/</span>
+              <span id="breadcrumb-cat">Fix &amp; Enhance</span>
+            </div>
+            <h1 id="ws-title" class="workspace-title">Remove Music from Song or Video Online (Keep Only Voice)</h1>
+            <p id="ws-subtitle" class="workspace-subtitle">Remove or lower background music from songs, videos, and recordings so you hear only the singing or speaking voice.</p>
+          </div>
+
+          <div class="workspace-grid">
+
+            <!-- Left Studio Canvas -->
+            <div class="studio-canvas-col">
+
+              <!-- Single / Batch File Studio Card -->
+              <div id="single-file-area" class="panel-card">
+                <input id="file-input" type="file" class="hidden" multiple />
+
+                <!-- Empty State Dropzone -->
+                <div id="dropzone" class="dropzone">
+                  <div class="dropzone-icon">⬆</div>
+                  <div class="text-md font-bold">
+                    Drop your audio or video file here, or <span class="text-accent underline">Browse</span>
+                  </div>
+                  <div id="dropzone-formats" class="text-sm text-muted stack-xs"></div>
+                  <div class="row-center-wrap sub-divider">
+                    <span class="tool-card-badge">🔒 Zero Server Upload</span>
+                    <span class="tool-card-badge">⚡ Instant On-Device Speed</span>
+                    <button id="batch-hint-btn" type="button" class="tool-card-badge interactive">
+                      + Batch Convert Multiple Files
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Loaded File + Interactive Waveform -->
+                <div id="loaded-file-panel" class="hidden">
+                  <div class="loaded-file-bar">
+                    <div class="flex-1 stack-xs">
+                      <div class="row-wrap">
+                        <strong id="loaded-filename" class="text-md word-break"></strong>
+                        <span id="batch-files-badge" class="tool-card-badge popular hidden"></span>
+                      </div>
+                      <div id="loaded-meta" class="text-xs text-muted tabular"></div>
+                    </div>
+                    <div class="row-wrap">
+                      <button id="preview-full-btn" type="button" class="btn btn-sm">▶ Play</button>
+                      <button id="change-file-btn" type="button" class="btn btn-sm">Change File</button>
+                    </div>
+                  </div>
+
+                  <div class="waveform-box">
+                    <div class="row-between text-xs text-muted tabular">
+                      <span>0:00</span>
+                      <span id="waveform-caption">Audio Waveform Preview</span>
+                      <span id="waveform-end-time">0:00</span>
+                    </div>
+                    <canvas id="waveform-canvas" class="waveform-canvas"></canvas>
+                  </div>
+                </div>
+
+                <!-- Multi-Range Timestamp Section -->
+                <div id="trim-section" class="panel-section stack-sm">
+                  <div class="stack-xs">
+                    <div class="text-md font-bold">✂️ Audio Range Selection</div>
+                    <div class="text-xs text-muted">Convert the full track, or pick one or multiple exact timestamp ranges</div>
+                  </div>
+
+                  <div class="segmented-control">
+                    <button id="mode-full-btn" type="button" class="seg-btn">Full Audio Track</button>
+                    <button id="mode-clips-btn" type="button" class="seg-btn active">Custom Time Parts (Multi-Clip)</button>
+                  </div>
+
+                  <div id="clips-editor" class="stack-sm">
+                    <div id="clip-list" class="clip-list"></div>
+
+                    <div class="row-between">
+                      <button id="add-clip-btn" type="button" class="btn btn-sm btn-dashed-accent">
+                        + Add Another Timestamp Range
+                      </button>
+                      <span class="text-xs text-muted">
+                        Accepts <code>mm:ss</code> (<code>1:20</code>), <code>m.ss</code> (<code>1.20</code>), or seconds
+                      </span>
+                    </div>
+
+                    <div id="multi-clip-mode-box" class="hidden sub-divider stack-sm">
+                      <div class="section-label">Multiple Parts Output Mode</div>
+                      <div class="choice-grid-2">
+                        <button id="multi-merge-btn" type="button" class="choice-card selected">
+                          <div class="text-sm font-bold">🔗 Merge Parts into 1 Single MP3</div>
+                          <div class="text-xs text-muted">Stitches selected parts seamlessly into one continuous track</div>
+                        </button>
+                        <button id="multi-separate-btn" type="button" class="choice-card">
+                          <div class="text-sm font-bold">📂 Save as Separate MP3 Clips</div>
+                          <div class="text-xs text-muted">Download each timestamp range individually or as 1 ZIP</div>
+                        </button>
+                      </div>
+                      <label class="checkbox-label">
+                        <input id="crossfade-clips-chk" type="checkbox" class="checkbox-input" checked />
+                        <span id="crossfade-label-text">Smooth transition fade between merged parts</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Multi-Song Dance / Sangeet Medley Builder Card -->
+              <div id="medley-area" class="panel-card hidden">
+                <input id="medley-file-input" type="file" class="hidden" multiple />
+                <div class="section-label">
+                  <span>💃 Multi-Song Medley Sequence</span>
+                  <button id="add-medley-song-btn" type="button" class="btn btn-sm btn-primary">+ Add Songs</button>
+                </div>
+                <p class="text-sm text-secondary">
+                  Add multiple songs, set start &amp; end timestamps for each track, and merge into one balanced performance MP3.
+                </p>
+
+                <div id="medley-list" class="clip-list"></div>
+
+                <div class="panel-section row-between">
+                  <label class="checkbox-label">
+                    <input id="medley-normalize-chk" type="checkbox" class="checkbox-input" checked />
+                    <span>Auto-Match Volume Across All Songs (RMS Normalizer)</span>
+                  </label>
+                  <div class="row-wrap text-sm">
+                    <span class="text-secondary">DJ Crossfade:</span>
+                    <select id="medley-xfade-select" class="input-field select-compact"></select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Dynamic Tool-Specific DSP Controls -->
+              <div id="tool-specific-controls" class="panel-card hidden"></div>
+
+              <!-- Live Processing Progress + Dynamic Ad Slot -->
+              <div id="progress-panel" class="panel-card hidden stack-sm">
+                <div class="row-between">
+                  <strong id="progress-status-text" class="text-sm">Processing audio on your device...</strong>
+                  <span id="progress-pct-text" class="text-sm font-bold text-accent tabular">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="progress-fill-bar" class="progress-fill"></div>
+                </div>
+                <div id="inprogress-ad-slot" class="ad-container"></div>
+              </div>
+
+              <!-- Conversion Result + Built-in Player + Partner Slot -->
+              <div id="result-panel" class="panel-card result-ready hidden">
+                <div class="row-start-between">
+                  <div class="flex-1 stack-xs">
+                    <div id="result-badge-text" class="text-xs font-bold text-success"></div>
+                    <div id="result-title-text" class="text-lg font-extrabold word-break"></div>
+                    <div id="result-meta-text" class="text-xs text-muted tabular"></div>
+                  </div>
+                  <div class="row-wrap">
+                    <button id="download-main-btn" type="button" class="btn btn-primary"></button>
+                    <button id="reset-workspace-btn" type="button" class="btn">Process Another</button>
+                  </div>
+                </div>
+
+                <audio id="result-audio-player" class="audio-player" controls></audio>
+                <div id="separate-downloads-list" class="clip-list hidden"></div>
+                <div id="partner-card-slot" class="partner-card hidden"></div>
+              </div>
+
+            </div>
+
+            <!-- Right Self-Aligning Output & Bitrate Inspector -->
+            <aside class="panel-card inspector-sticky">
+              <div id="bitrate-selector-box">
+                <div class="section-label">
+                  <span>MP3 Output Quality</span>
+                  <span id="sample-rate-badge" class="tabular"></span>
+                </div>
+                <div id="bitrate-cards-container" class="bitrate-stack"></div>
+              </div>
+
+              <div class="summary-box">
+                <div class="row-between">
+                  <span class="text-muted">Active Tool</span>
+                  <strong id="summary-tool-name"></strong>
+                </div>
+                <div class="row-between">
+                  <span class="text-muted">Range Mode</span>
+                  <strong id="summary-mode-text" class="tabular"></strong>
+                </div>
+                <div class="row-between">
+                  <span class="text-muted">Encoding</span>
+                  <strong id="summary-bitrate-text" class="tabular"></strong>
+                </div>
+              </div>
+
+              <div id="error-banner" class="error-box hidden"></div>
+
+              <button id="convert-action-btn" type="button" class="btn btn-primary btn-lg w-full"></button>
+
+              <div class="sub-divider stack-xs text-xs text-muted">
+                <div>✓ <strong>100% On-Device Privacy:</strong> Audio stays in your browser RAM.</div>
+                <div>✓ <strong>Zero Queue Delay:</strong> Multi-core Web Audio processing.</div>
+              </div>
+            </aside>
+
+          </div>
+
+          <!-- Dynamic Per-Tool SEO Workflow Guide, FAQs & Related Tools -->
+          <article id="tool-seo-guide" class="tool-seo-guide" aria-labelledby="tool-guide-heading">
+    <header class="guide-header">
+      <span class="guide-kicker">Mid-Side Vocal &amp; Speech Isolator</span>
+      <h2 id="tool-guide-heading">How to Reduce Background Music and Isolate Voice or Singing Online</h2>
+      <p>Need to hear spoken dialogue over loud background music in a video clip, study a singer&#39;s phrasing, or clean stereo instrumentation away from a center vocal? Our Mid/Side correlation gate suppresses wide stereo instruments while a vocal formant bandpass strips low basslines and high cymbal shimmer.</p>
+    </header>
+    <section class="guide-section" aria-labelledby="tool-steps-heading">
+      <div class="guide-section-heading">
+        <span class="guide-kicker">Quick Steps</span>
+        <h2 id="tool-steps-heading">How to use Remove Music from Song</h2>
+      </div>
+      <ol class="guide-steps">
+      <li>
+        <span class="guide-step-number" aria-hidden="true">01</span>
+        <h3>Select your song, video clip, or interview recording</h3>
+        <p>Drop any MP3, MP4, MOV, WAV, M4A, or WhatsApp .opus file—everything runs locally in your browser RAM.</p>
+      </li>
+      <li>
+        <span class="guide-step-number" aria-hidden="true">02</span>
+        <h3>Choose Singing Focus, Speech Clarity, or Gentle Reduction</h3>
+        <p>Pick Singing &amp; Acapella Focus for music tracks, Speech &amp; Dialogue Clarity for talking videos/vlogs, or Gentle Music Reduction for natural warmth.</p>
+      </li>
+      <li>
+        <span class="guide-step-number" aria-hidden="true">03</span>
+        <h3>Audition clarity and export MP3</h3>
+        <p>Preview the isolated vocal/speech mix immediately in the built-in audio player and download your MP3.</p>
+      </li></ol>
+    </section>
+    <section class="guide-section" aria-labelledby="tool-faq-heading">
+      <div class="guide-section-heading">
+        <span class="guide-kicker">Common Questions</span>
+        <h2 id="tool-faq-heading">Frequently asked questions</h2>
+      </div>
+      <div class="guide-faq-grid">
+      <section class="guide-faq">
+        <h3>When should I pick Speech &amp; Dialogue Clarity vs. Singing &amp; Acapella Focus?</h3>
+        <p>Speech &amp; Dialogue Clarity uses a tighter 170 Hz to 4.5 kHz human-voice window with stronger side-music suppression—ideal for interviews, lectures, and reels. Singing Focus extends up to 6.2 kHz to preserve musical harmonics.</p>
+      </section>
+      <section class="guide-faq">
+        <h3>Can center-panned drums still be heard lightly behind isolated singing?</h3>
+        <p>Because instant browser DSP separates audio by stereo placement and vocal frequency formants (with zero cloud upload or large AI downloads), sub-bass kick and wide stereo instruments are heavily suppressed while center snare transients in the vocal range may remain softly audible.</p>
+      </section>
+      <section class="guide-faq">
+        <h3>Can I isolate dialogue from an MP4 or iPhone MOV video?</h3>
+        <p>Yes. Drop the video file directly to extract and isolate the spoken voice track into a clean MP3.</p>
+      </section>
+      <section class="guide-faq">
+        <h3>Are confidential interviews or private recordings uploaded anywhere?</h3>
+        <p>Never. All signal processing happens 100% locally inside your browser tab.</p>
+      </section></div>
+    </section>
+    
+      <section class="guide-section" aria-labelledby="related-tools-heading">
+        <div class="guide-section-heading">
+          <span class="guide-kicker">Continue Your Workflow</span>
+          <h2 id="related-tools-heading">Related Audio Tools</h2>
+        </div>
+        <div class="related-tools-grid">
+          
+            <a href="/vocal-remover-karaoke-maker" class="choice-card related-tool-card" data-related-tool="karaoke">
+              <div class="row-between">
+                <strong class="text-sm">Remove Voice from Song</strong>
+              </div>
+              <div class="text-xs text-muted">Remove the singer&#39;s voice from any song so you get just the background music and beats for karaoke or practice.</div>
+            </a>
+            <a href="/mp3-volume-booster" class="choice-card related-tool-card" data-related-tool="booster">
+              <div class="row-between">
+                <strong class="text-sm">Make Quiet Audio Louder</strong>
+              </div>
+              <div class="text-xs text-muted">Boost low-volume voice notes, class lectures, interviews, and songs up to 350% louder without crackling.</div>
+            </a>
+            <a href="/remove-silence-from-audio" class="choice-card related-tool-card" data-related-tool="silence">
+              <div class="row-between">
+                <strong class="text-sm">Remove Long Pauses</strong>
+              </div>
+              <div class="text-xs text-muted">Cut out long empty pauses from lectures, meetings, and voice recordings automatically while keeping speech natural.</div>
+            </a>
+        </div>
+      </section>
+  </article>
+        </section>
+
+        <!-- Dynamic Responsive Leaderboard Ad Slot -->
+        <div id="leaderboard-ad-slot" class="ad-container"></div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Dynamic Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div id="footer-copy"></div>
+      <div id="footer-links" class="footer-links"><a href="/privacy" data-legal-id="privacy">Privacy Policy</a><a href="/terms" data-legal-id="terms">Terms of Service</a><a href="/about" data-legal-id="about">About Us</a><a href="/contact" data-legal-id="contact">Contact Us</a></div>
+    </div>
+  </footer>
+
+  <!-- Dynamic Pro Pass Modal -->
+  <div id="pro-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="row-start-between">
+        <div>
+          <span id="pro-eyebrow" class="hero-eyebrow"></span>
+          <h2 class="text-xl font-extrabold">Unlock Batch Mode &amp; Ad-Free Studio</h2>
+        </div>
+        <button id="pro-modal-close" type="button" class="icon-btn">✕</button>
+      </div>
+
+      <ul id="pro-perks-list" class="pro-perks-list"></ul>
+      <div id="pro-plans-grid" class="choice-grid-2"></div>
+
+      <div class="sub-divider stack-sm">
+        <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
+        <div class="row-wrap">
+          <input id="pro-key-input" type="text" class="input-field flex-1" />
+          <button id="pro-activate-btn" type="button" class="btn btn-primary shrink-0">Activate</button>
+        </div>
+        <div id="pro-feedback-msg" class="text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Legal & Contact Modal -->
+  <div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-wide">
+      <div class="row-between sub-divider">
+        <h2 id="legal-modal-title" class="text-lg font-extrabold"></h2>
+        <button id="legal-modal-close" type="button" class="icon-btn">✕</button>
+      </div>
+      <div id="legal-modal-body" class="stack-sm text-sm text-secondary sub-divider"></div>
+    </div>
+  </div>
+
+  <script src="/js/audio-engine.js" defer></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
