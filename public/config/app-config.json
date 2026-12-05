@@ -161,7 +161,7 @@
       "dimF": 3072,
       "dimT": 256,
       "compensate": 1.009,
-      "chunkOverlap": 0.04
+      "chunkOverlap": 0.25
     }
   },
   "legalPages": [

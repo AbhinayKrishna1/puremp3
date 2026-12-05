@@ -312,22 +312,15 @@ export async function separateSongWithChunkedInference({
   const fadeLen = chunkSize - step;
 
   const origLen = left.length;
-  // Pad edges by fadeLen so the very beginning and end of the song get full weight
+  // Pad edges virtually by fadeLen so song boundaries receive unity raised-cosine weight without extra RAM copies!
   const margin = fadeLen;
   const totalPadded = Math.max(chunkSize, origLen + margin * 2);
   const numChunks = Math.max(1, Math.ceil((totalPadded - chunkSize) / step) + 1);
-  const fullBufLen = (numChunks - 1) * step + chunkSize;
 
-  const padL = new Float32Array(fullBufLen);
-  const padR = new Float32Array(fullBufLen);
-  padL.set(left, margin);
-  padR.set(right, margin);
+  const vocalL = new Float32Array(origLen);
+  const vocalR = new Float32Array(origLen);
 
-  const outVocL = new Float32Array(fullBufLen);
-  const outVocR = new Float32Array(fullBufLen);
-  const weightSum = new Float32Array(fullBufLen);
-
-  // Smooth raised-cosine crossfade window across chunk boundaries
+  // Complementary raised-cosine crossfade window (w_prev + w_next === 1.0 analytically across step = chunkSize - fadeLen)
   const chunkWin = new Float32Array(chunkSize);
   chunkWin.fill(1);
   for (let i = 0; i < fadeLen; i++) {
@@ -346,21 +339,36 @@ export async function separateSongWithChunkedInference({
     if (shouldCancel && shouldCancel()) {
       throw new Error('Separation cancelled');
     }
-    const start = cIdx * step;
+    const startPadded = cIdx * step;
+    const srcOffset = startPadded - margin;
+
     for (let i = 0; i < chunkSize; i++) {
-      chunkL[i] = padL[start + i];
-      chunkR[i] = padR[start + i];
+      const sIdx = srcOffset + i;
+      if (sIdx >= 0 && sIdx < origLen) {
+        chunkL[i] = left[sIdx];
+        chunkR[i] = right[sIdx];
+      } else {
+        chunkL[i] = 0;
+        chunkR[i] = 0;
+      }
     }
 
     proc.encodeStereoChunkToTensor(chunkL, chunkR, inTensor);
     const outTensor = await runModelChunk(inTensor);
     proc.decodeTensorToStereoChunk(outTensor, decL, decR);
 
+    // On single-chunk very short clips where no neighbor overlaps the outer fadeLen, keep unity gain inside [0, origLen)
+    const applyLeftFade = cIdx > 0;
+    const applyRightFade = cIdx < numChunks - 1;
     for (let i = 0; i < chunkSize; i++) {
-      const w = chunkWin[i];
-      outVocL[start + i] += decL[i] * w;
-      outVocR[start + i] += decR[i] * w;
-      weightSum[start + i] += w;
+      const dstIdx = srcOffset + i;
+      if (dstIdx >= 0 && dstIdx < origLen) {
+        let w = 1;
+        if (i < fadeLen && applyLeftFade) w = chunkWin[i];
+        else if (i >= chunkSize - fadeLen && applyRightFade) w = chunkWin[i];
+        vocalL[dstIdx] += decL[i] * w;
+        vocalR[dstIdx] += decR[i] * w;
+      }
     }
 
     if (onProgress) {
@@ -368,12 +376,9 @@ export async function separateSongWithChunkedInference({
     }
   }
 
-  const vocalL = new Float32Array(origLen);
-  const vocalR = new Float32Array(origLen);
   for (let i = 0; i < origLen; i++) {
-    const invW = weightSum[margin + i] > 1e-8 ? 1 / weightSum[margin + i] : 1;
-    vocalL[i] = Math.max(-1, Math.min(1, outVocL[margin + i] * invW));
-    vocalR[i] = Math.max(-1, Math.min(1, outVocR[margin + i] * invW));
+    vocalL[i] = Math.max(-1, Math.min(1, vocalL[i]));
+    vocalR[i] = Math.max(-1, Math.min(1, vocalR[i]));
   }
 
   return { vocalL, vocalR };
