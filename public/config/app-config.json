@@ -148,7 +148,7 @@
     ],
     "aiVocalModel": {
       "enabled": true,
-      "awsLambdaUrl": "",
+      "awsLambdaUrl": "https://b3qnr6xgm4qg63ciwlb3r4fzpe0zpyzc.lambda-url.us-east-1.on.aws/",
       "id": "kim-vocal-2-mdx",
       "name": "Kim_Vocal_2 (UVR MDX-Net Neural AI)",
       "onnxRuntimeMjs": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.mjs",
