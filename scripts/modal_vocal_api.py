@@ -29,7 +29,7 @@ MAX_DURATION_SEC = 3300  # Hard safety ceiling: 55 minutes max per request
 
 image = (
     modal.Image.from_registry(
-        "nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04",
+        "nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04",
         add_python="3.11",
     )
     .apt_install("ffmpeg", "curl")
@@ -70,8 +70,13 @@ def get_warm_engine() -> dict:
     import numpy as np
     import onnxruntime as ort
 
-    providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-    session = ort.InferenceSession(MODEL_PATH, providers=providers)
+    providers = [
+        ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"}),
+        "CPUExecutionProvider",
+    ]
+    sess_opts = ort.SessionOptions()
+    sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    session = ort.InferenceSession(MODEL_PATH, sess_options=sess_opts, providers=providers)
     chunk_size = HOP_LENGTH * (DIM_T - 1)
     pad = N_FFT // 2
     hann = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(N_FFT, dtype=np.float32) / N_FFT)).astype(np.float32)
