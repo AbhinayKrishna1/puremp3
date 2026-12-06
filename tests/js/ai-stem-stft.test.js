@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createMdxStftProcessor, separateSongWithChunkedInference } from '../../public/js/mdx-stft.js';
+import {
+  alignDualStemsToSlice,
+  planOverlappingSlices,
+  stitchOverlappingStemSlices,
+} from '../../public/js/ai-vocal-client.js';
 
 test('7680-point mixed-radix (15x512) MDX-Net STFT -> iSTFT reconstructs stereo audio with >95 dB precision', () => {
   const proc = createMdxStftProcessor({
@@ -92,4 +97,84 @@ test('chunked MDX-Net overlap-add crossfades multi-chunk songs seamlessly with z
 
   assert.ok(maxSeamErrL < 1e-4, `Expected seamless L overlap-add (<1e-4), got ${maxSeamErrL}`);
   assert.ok(maxSeamErrR < 1e-4, `Expected seamless R overlap-add (<1e-4), got ${maxSeamErrR}`);
+});
+
+test('AI Studio multi-slice stitcher strips MP3 codec silence padding and crossfades with zero gaps', () => {
+  const sr = 44100;
+  const totalSamples = sr * 52; // 52s song -> 3 overlapping ~22s slices
+  const trueVocL = new Float32Array(totalSamples);
+  const trueVocR = new Float32Array(totalSamples);
+  const trueMusL = new Float32Array(totalSamples);
+  const trueMusR = new Float32Array(totalSamples);
+  const mixL = new Float32Array(totalSamples);
+  const mixR = new Float32Array(totalSamples);
+
+  for (let n = 0; n < totalSamples; n++) {
+    // Continuous singing + continuous bass/music across all slice boundaries (including instrumental intro)
+    const vocEnv = n < sr * 6 ? 0.0 : 0.35;
+    const vL = vocEnv * Math.sin((2 * Math.PI * 523.25 * n) / sr);
+    const vR = vocEnv * Math.cos((2 * Math.PI * 659.25 * n) / sr);
+    const mL = 0.4 * Math.sin((2 * Math.PI * 110 * n) / sr) + 0.15 * Math.sin((2 * Math.PI * 1760 * n) / sr);
+    const mR = 0.4 * Math.cos((2 * Math.PI * 110 * n) / sr) + 0.15 * Math.cos((2 * Math.PI * 2217 * n) / sr);
+    trueVocL[n] = vL;
+    trueVocR[n] = vR;
+    trueMusL[n] = mL;
+    trueMusR[n] = mR;
+    mixL[n] = vL + mL;
+    mixR[n] = vR + mR;
+  }
+
+  const makeBuf = (ch0, ch1) => ({
+    sampleRate: sr,
+    length: ch0.length,
+    duration: ch0.length / sr,
+    numberOfChannels: 2,
+    getChannelData: (c) => (c === 0 ? ch0 : ch1),
+  });
+
+  const plan = planOverlappingSlices(totalSamples, sr, 22, 1.0, 0.25);
+  assert.equal(plan.length, 3, 'Expected 3 overlapping slices for 52s track');
+
+  // Simulate realistic LAME + FFmpeg MP3 encoder/decoder silence padding (~51ms start + ~52ms mid + ~21ms end)
+  const lameStartPad = 1152;
+  const lameEndPad = 1152;
+  const ffmpegStartPad = 1105;
+  const ffmpegEndPad = 940;
+
+  const alignedSlices = plan.map((p, idx) => {
+    const L = p.rawEnd - p.rawStart;
+    const sliceMixBuf = makeBuf(mixL.slice(p.rawStart, p.rawEnd), mixR.slice(p.rawStart, p.rawEnd));
+
+    const lambdaStemLen = lameStartPad + L + lameEndPad;
+    const totalMp3DecodedLen = ffmpegStartPad + lambdaStemLen * 2 + ffmpegEndPad;
+    const decL = new Float32Array(totalMp3DecodedLen);
+    const decR = new Float32Array(totalMp3DecodedLen);
+
+    const vocOffset = ffmpegStartPad + lameStartPad;
+    const musOffset = ffmpegStartPad + lambdaStemLen + lameStartPad;
+    decL.set(trueVocL.subarray(p.rawStart, p.rawEnd), vocOffset);
+    decR.set(trueVocR.subarray(p.rawStart, p.rawEnd), vocOffset);
+    decL.set(trueMusL.subarray(p.rawStart, p.rawEnd), musOffset);
+    decR.set(trueMusR.subarray(p.rawStart, p.rawEnd), musOffset);
+
+    // Test both WITH x-stem-samples header AND WITHOUT header (fallback path on slice 0)
+    const headerVal = idx === 0 ? 0 : lambdaStemLen;
+    const aligned = alignDualStemsToSlice(sliceMixBuf, makeBuf(decL, decR), headerVal);
+    assert.equal(aligned.lagVoc, vocOffset, `Slice ${idx} vocal MP3 delay should be stripped to exact sample`);
+    assert.equal(aligned.lagMus, musOffset, `Slice ${idx} music MP3 delay should be stripped to exact sample`);
+    return aligned;
+  });
+
+  const { vocalBuffer, musicBuffer } = stitchOverlappingStemSlices(alignedSlices, plan, totalSamples, sr, 2);
+  assert.equal(vocalBuffer.length, totalSamples);
+  assert.equal(musicBuffer.length, totalSamples);
+
+  let maxVocErr = 0;
+  let maxMusErr = 0;
+  for (let n = 0; n < totalSamples; n++) {
+    maxVocErr = Math.max(maxVocErr, Math.abs(vocalBuffer.getChannelData(0)[n] - trueVocL[n]));
+    maxMusErr = Math.max(maxMusErr, Math.abs(musicBuffer.getChannelData(0)[n] - trueMusL[n]));
+  }
+  assert.ok(maxVocErr < 1e-6, `Expected zero-gap vocal stitching (<1e-6), got ${maxVocErr}`);
+  assert.ok(maxMusErr < 1e-6, `Expected zero-gap music stitching (<1e-6), got ${maxMusErr}`);
 });
