@@ -233,6 +233,7 @@ def _handle_request(event: dict[str, Any]) -> dict[str, Any]:
         "headers": {
             "Content-Type": "audio/mpeg",
             "x-separation-seconds": str(elapsed),
+            "x-stem-samples": str(num_frames),
         },
         "body": base64.b64encode(enc.stdout).decode("ascii"),
         "isBase64Encoded": True,

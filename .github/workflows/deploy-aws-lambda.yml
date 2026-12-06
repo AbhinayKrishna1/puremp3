@@ -103,7 +103,7 @@ jobs:
             aws lambda wait function-active-v2 --function-name "$LAMBDA_FUNCTION"
           fi
 
-          CORS_JSON='{"AllowOrigins":["*"],"AllowMethods":["*"],"AllowHeaders":["*"],"ExposeHeaders":["x-separation-seconds"],"MaxAge":86400}'
+          CORS_JSON='{"AllowOrigins":["*"],"AllowMethods":["*"],"AllowHeaders":["*"],"ExposeHeaders":["x-separation-seconds","x-stem-samples"],"MaxAge":86400}'
           if aws lambda get-function-url-config --function-name "$LAMBDA_FUNCTION" >/dev/null 2>&1; then
             FUNC_URL=$(aws lambda update-function-url-config \
               --function-name "$LAMBDA_FUNCTION" \
