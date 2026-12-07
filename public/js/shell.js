@@ -9,6 +9,14 @@ import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
 let currentGeoPlan = null;
 
 function inferVisitorCountryCode() {
+  try {
+    if (global.location && global.location.search) {
+      const override = new URLSearchParams(global.location.search).get('country');
+      if (override && /^[a-zA-Z]{2}$/.test(override.trim())) {
+        return override.trim().toUpperCase();
+      }
+    }
+  } catch (_) {}
   if (state.countryCode) return state.countryCode;
   try {
     if (typeof sessionStorage !== 'undefined') {
@@ -20,7 +28,7 @@ function inferVisitorCountryCode() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
     if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'IN';
   } catch (_) {}
-  return 'GLOBAL';
+  return 'US';
 }
 
 export function resolveActivePlanForVisitor() {
@@ -32,10 +40,14 @@ export function resolveActivePlanForVisitor() {
   const exact = plans.find(
     (p) => Array.isArray(p.countries) && p.countries.map((c) => String(c).toUpperCase()).includes(cc)
   );
-  if (exact) return exact;
+  const chosen =
+    exact ||
+    plans.find((p) => Array.isArray(p.countries) && p.countries.includes('*')) ||
+    plans.find((p) => p.featured) ||
+    plans[0];
 
-  const wildcard = plans.find((p) => Array.isArray(p.countries) && p.countries.includes('*'));
-  return wildcard || plans.find((p) => p.featured) || plans[0];
+  const localized = chosen && chosen.countryDisplays && chosen.countryDisplays[cc];
+  return localized ? { ...chosen, ...localized } : chosen;
 }
 
 export function syncProPricingUI() {

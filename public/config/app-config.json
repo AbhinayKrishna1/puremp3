@@ -41,6 +41,19 @@
           "buttonLabel": "Pay $5.99 (₹499) via Card →",
           "amountPaise": 49900,
           "subtext": "Pass (₹499 INR) • Instant Key • No Auto-Renew",
+          "countryDisplays": {
+            "GB": { "region": "UK Pass (Card / Apple Pay)", "priceDisplay": "£4.99", "buttonLabel": "Pay £4.99 (₹499) via Card →" },
+            "DE": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "FR": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "NL": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "ES": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "IT": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "IE": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
+            "CA": { "region": "Canada Pass (Card / Apple Pay)", "priceDisplay": "CA$7.99", "buttonLabel": "Pay CA$7.99 (₹499) via Card →" },
+            "AU": { "region": "Australia Pass (Card / Apple Pay)", "priceDisplay": "A$8.99", "buttonLabel": "Pay A$8.99 (₹499) via Card →" },
+            "SG": { "region": "Singapore Pass (Card / Apple Pay)", "priceDisplay": "S$7.99", "buttonLabel": "Pay S$7.99 (₹499) via Card →" },
+            "AE": { "region": "UAE Pass (Card / Apple Pay)", "priceDisplay": "AED 22", "buttonLabel": "Pay AED 22 (₹499) via Card →" }
+          },
           "checkoutUrl": "",
           "featured": false
         }
