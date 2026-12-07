@@ -328,8 +328,8 @@ export function renderMedleyList() {
     .map(
       (item, idx) => `
     <div class="clip-row">
-      <div class="flex-1 stack-xs">
-        <div class="row-wrap">
+      <div class="flex-1 min-w-0 stack-xs">
+        <div class="medley-title-row">
           <span class="tool-card-badge popular">Song #${idx + 1}</span>
           <strong class="text-sm truncate">${escapeHTML(item.file.name)}</strong>
           <span class="text-xs text-muted tabular">(${global.PureAudioEngine.formatDuration(item.buffer.duration)})</span>

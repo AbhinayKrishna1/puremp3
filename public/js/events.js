@@ -1,9 +1,11 @@
 import { global, state, $ } from './state.js';
 import { revokeOldUrls, triggerBlobDownload } from './downloads.js';
+import { seedClipsForDuration } from './configuration.js';
+import { requireProAccess } from './backend.js';
 import { navigateHome, openTool, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
 import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles, renderMedleyList } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
-import { openProModal, handleProActivation, openLegal } from './dialogs.js';
+import { openProModal, handleProActivation, openLegal, syncCopyKeyButton } from './dialogs.js';
 
 export function bindEvents() {
   $('brand-home').addEventListener('click', (e) => {
@@ -203,12 +205,15 @@ export function bindEvents() {
     revokeOldUrls();
     $('result-panel').classList.add('hidden');
     $('separate-downloads-list').classList.add('hidden');
+    if ($('result-chain-bar')) $('result-chain-bar').classList.add('hidden');
     $('error-banner').classList.add('hidden');
     state.files = [];
     state.decodedBuffer = null;
     state.cachedStems = null;
     state.mainDownloadBlob = null;
     state.mainDownloadFilename = '';
+    state.lastOutputBuffer = null;
+    state.lastOutputBlob = null;
     if (state.activeTool && state.activeTool.id === 'medley') {
       state.medleySongs = [];
       renderMedleyList();
@@ -229,9 +234,95 @@ export function bindEvents() {
     }
   };
 
+  const chainBar = $('result-chain-bar');
+  if (chainBar) {
+    chainBar.addEventListener('click', async (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-chain-tool]') : null;
+      if (!btn) return;
+      const targetToolId = btn.getAttribute('data-chain-tool');
+      const outBuf = state.lastOutputBuffer;
+      const outBlob = state.lastOutputBlob;
+      const outName = state.mainDownloadFilename || 'output.mp3';
+      if (!outBuf || !outBlob) {
+        openTool(targetToolId);
+        return;
+      }
+
+      if (resultPlayer && !resultPlayer.paused) resultPlayer.pause();
+      const safeName = outName.endsWith('.zip') ? 'processed_audio.mp3' : outName;
+      const chainedFile = new File([outBlob], safeName, { type: 'audio/mpeg' });
+
+      if (targetToolId === 'medley') {
+        const freeMax = Number(state.config?.monetization?.pro?.freeMedleyMaxSongs || 2);
+        if (
+          state.medleySongs.length + 1 > freeMax &&
+          !(await requireProAccess(
+            `Extended Medley mode (${freeMax + 1}+ songs) is part of Pro Pass. Free mode includes up to ${freeMax} songs.`
+          ))
+        ) {
+          return;
+        }
+        openTool('medley');
+        state.medleySongs.push({
+          id: state.nextMedleyId++,
+          file: chainedFile,
+          buffer: outBuf,
+          start: '0:00',
+          end: global.PureAudioEngine.formatDuration(outBuf.duration),
+        });
+        renderMedleyList();
+        updateInspectorSummary();
+        return;
+      }
+
+      state.files = [chainedFile];
+      state.decodedBuffer = outBuf;
+      state.cachedStems = null;
+      openTool(targetToolId);
+
+      const durStr = global.PureAudioEngine.formatDuration(outBuf.duration);
+      const sizeStr = global.PureAudioEngine.formatBytes(chainedFile.size);
+      const srKhz = (outBuf.sampleRate / 1000).toFixed(1);
+      $('dropzone').classList.add('hidden');
+      $('loaded-file-panel').classList.remove('hidden');
+      $('batch-files-badge').classList.add('hidden');
+      $('loaded-filename').textContent = chainedFile.name;
+      $('loaded-meta').textContent = `Ready from previous step • Duration: ${durStr} • ${
+        outBuf.numberOfChannels > 1 ? 'Stereo' : 'Mono'
+      } ${srKhz} kHz • ${sizeStr}`;
+      $('waveform-end-time').textContent = durStr;
+      $('sample-rate-badge').textContent = `${srKhz} kHz`;
+      seedClipsForDuration(outBuf.duration);
+      renderClipsList();
+      drawWaveform();
+      renderToolSpecificControls();
+      updateInspectorSummary();
+    });
+  }
+
   $('pro-header-btn').addEventListener('click', () => openProModal());
   $('pro-modal-close').addEventListener('click', () => $('pro-modal').classList.add('hidden'));
   $('pro-activate-btn').addEventListener('click', () => handleProActivation());
+  $('pro-key-input').addEventListener('input', () => syncCopyKeyButton());
+  const copyKeyBtn = $('pro-copy-key-btn');
+  if (copyKeyBtn) {
+    copyKeyBtn.addEventListener('click', async () => {
+      const val = $('pro-key-input').value.trim();
+      if (!val) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(val);
+        } else {
+          $('pro-key-input').select();
+          document.execCommand('copy');
+        }
+        copyKeyBtn.textContent = '✓ Copied!';
+        setTimeout(() => {
+          copyKeyBtn.textContent = 'Copy Key';
+        }, 1800);
+      } catch (_) {}
+    });
+  }
   $('pro-key-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

@@ -21,7 +21,7 @@
   <meta id="twitter-image" name="twitter:image" content="https://audioslicelab.com/images/og-cover.png" />
   <meta id="adsense-account-meta" name="google-adsense-account" content="ca-pub-5964832942219527" />
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261207a" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261207c" />
   <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Convert Video to MP3 Audio Online (MP4 & Phone Videos)","url":"https://audioslicelab.com/mp4-video-to-mp3","image":"https://audioslicelab.com/images/og-cover.png","applicationCategory":"MultimediaApplication","operatingSystem":"Any (Web Browser)","description":"Convert any MP4, MOV, or phone video to high-quality 320 kbps MP3 audio online for free—instant, private, and zero file upload wait.","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Audio Slice Lab","item":"https://audioslicelab.com/"},{"@type":"ListItem","position":2,"name":"Convert Video to MP3 Audio Online (MP4 & Phone Videos)","item":"https://audioslicelab.com/mp4-video-to-mp3"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why is converting video to MP3 here so much faster than other websites?","acceptedAnswer":{"@type":"Answer","text":"Other websites make you upload the entire heavy video file before conversion even starts. Processing on your own device skips the upload wait completely."}},{"@type":"Question","name":"Does this work with iPhone .MOV videos and screen recordings?","acceptedAnswer":{"@type":"Answer","text":"Yes. Standard iPhone (.MOV), Android (.MP4), screen recordings, and WebM videos open directly inside your browser."}},{"@type":"Question","name":"Can I cut just one song out of a 1-hour wedding or event video?","acceptedAnswer":{"@type":"Answer","text":"Yes. Switch to Custom Time Parts inside Video to MP3, type the start and end time, and save only that part as an MP3."}},{"@type":"Question","name":"Will my original video file be changed?","acceptedAnswer":{"@type":"Answer","text":"No. Your original video stays untouched on your phone or computer."}}]}]}</script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
@@ -247,6 +247,7 @@
 
                 <audio id="result-audio-player" class="audio-player" controls></audio>
                 <div id="separate-downloads-list" class="clip-list hidden"></div>
+                <div id="result-chain-bar" class="result-chain-bar hidden"></div>
                 <div id="partner-card-slot" class="partner-card hidden"></div>
               </div>
 
@@ -405,6 +406,7 @@
         <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
         <div class="row-wrap">
           <input id="pro-key-input" type="text" class="input-field flex-1" />
+          <button id="pro-copy-key-btn" type="button" class="btn shrink-0 hidden">Copy Key</button>
           <button id="pro-activate-btn" type="button" class="btn btn-primary shrink-0">Activate</button>
         </div>
         <div id="pro-feedback-msg" class="text-xs"></div>
