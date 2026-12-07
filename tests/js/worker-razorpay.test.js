@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import worker from '../../src/worker.js';
+import worker, { resetWorkerMemoryForTests } from '../../src/worker.js';
 
 function makeEnv(proConfig, overrides = {}) {
   return {
@@ -197,4 +197,107 @@ test('worker enforces 10 mins/day Free AI quota (402) and 50 mins/day Pro AI quo
   // Pro user: another 25 mins (1500s) exceeds 50m/day -> 429 Too Many Requests
   const pro2 = await postIp('/api/ai/authorize', { duration_sec: 1500, token });
   assert.equal(pro2.status, 429);
+});
+
+test('daily AI quota persists across browser close/reopen and cold Worker isolate restarts (Cookie, Receipt & Edge Cache)', async (t) => {
+  const originalCaches = globalThis.caches;
+  const edgeDiskStore = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (req) => {
+        const hit = edgeDiskStore.get(req.url);
+        return hit ? hit.clone() : undefined;
+      },
+      put: async (req, resp) => {
+        edgeDiskStore.set(req.url, resp.clone());
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.caches = originalCaches;
+  });
+
+  const env = makeEnv({ ...defaultPro, freeAiMinutesPerDay: 10, proAiMinutesPerDay: 50 });
+  resetWorkerMemoryForTests();
+
+  // 1. Free user uses 4 mins (240s) -> 6 mins (360s) remaining
+  const authRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/ai/authorize', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '198.51.100.77',
+      },
+      body: JSON.stringify({ duration_sec: 240 }),
+    }),
+    env
+  );
+  assert.equal(authRes.status, 200);
+  const setCookie = authRes.headers.get('Set-Cookie') || '';
+  assert.match(setCookie, /^asl_ai_free=/);
+  const cookiePair = setCookie.split(';')[0];
+  const authBody = await authRes.json();
+  assert.equal(authBody.remaining_sec, 360);
+  assert.ok(authBody.quota_receipt);
+
+  // 2. Simulate closing browser & Worker V8 isolate shutting down completely!
+  resetWorkerMemoryForTests();
+
+  // Reopen on same Wi-Fi (Incognito / cleared storage -> Edge Cache still remembers 240s used!)
+  const incogStatus = await worker.fetch(
+    new Request('https://audioslicelab.com/api/ai/status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '198.51.100.77',
+      },
+      body: JSON.stringify({ token: '' }),
+    }),
+    env
+  );
+  const incogData = await incogStatus.json();
+  assert.equal(incogData.used_sec, 240);
+  assert.equal(incogData.remaining_sec, 360);
+
+  // 3. Simulate switching from Wi-Fi to mobile 5G (brand-new IP + wiped Edge Cache + wiped Worker RAM!)
+  resetWorkerMemoryForTests();
+  edgeDiskStore.clear();
+
+  // Reopening browser sends Cookie / saved receipt -> still remembers 240s used (never resets to 10m)!
+  const reopenRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/ai/status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '203.0.113.99',
+        Cookie: cookiePair,
+      },
+      body: JSON.stringify({ token: '', quota_receipt: authBody.quota_receipt }),
+    }),
+    env
+  );
+  const reopenData = await reopenRes.json();
+  assert.equal(reopenData.used_sec, 240);
+  assert.equal(reopenData.remaining_sec, 360);
+
+  // 4. Forged/tampered receipt is ignored safely
+  resetWorkerMemoryForTests();
+  edgeDiskStore.clear();
+  const forgedRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/ai/status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '203.0.113.105',
+      },
+      body: JSON.stringify({ token: '', quota_receipt: authBody.quota_receipt.slice(0, -4) + '0000' }),
+    }),
+    env
+  );
+  const forgedData = await forgedRes.json();
+  assert.equal(forgedData.used_sec, 0);
 });

@@ -21,19 +21,111 @@ export class AiQuotaError extends Error {
   }
 }
 
+function getUtcDayString() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function hasStoredProToken() {
+  try {
+    return Boolean(typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.proToken));
+  } catch (_) {
+    return false;
+  }
+}
+
+function readQuotaStore() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(STORAGE_KEYS.aiQuota);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveQuotaEntry(data) {
+  if (!data || typeof data.limit_sec !== 'number') return;
+  state.aiQuota = data;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const store = readQuotaStore();
+    const tierKey = data.is_pro ? 'pro' : 'free';
+    store[tierKey] = {
+      day: data.day || getUtcDayString(),
+      is_pro: Boolean(data.is_pro),
+      used_sec: Number(data.used_sec) || 0,
+      limit_sec: Number(data.limit_sec) || 0,
+      remaining_sec: Number(data.remaining_sec) || 0,
+      quota_receipt: typeof data.quota_receipt === 'string' ? data.quota_receipt : (store[tierKey]?.quota_receipt || ''),
+    };
+    localStorage.setItem(STORAGE_KEYS.aiQuota, JSON.stringify(store));
+  } catch (_) {}
+}
+
+export function getActiveCachedAiQuota() {
+  const wantPro = Boolean(state.isPro || hasStoredProToken());
+  const today = getUtcDayString();
+  if (state.aiQuota && Boolean(state.aiQuota.is_pro) === wantPro && (!state.aiQuota.day || state.aiQuota.day === today)) {
+    return state.aiQuota;
+  }
+  const store = readQuotaStore();
+  const entry = store[wantPro ? 'pro' : 'free'];
+  if (entry && entry.day === today) {
+    state.aiQuota = entry;
+    return entry;
+  }
+  return null;
+}
+
+function getSavedQuotaReceiptForRequest(token) {
+  const store = readQuotaStore();
+  const today = getUtcDayString();
+  const tierKey = token ? 'pro' : 'free';
+  const entry = store[tierKey];
+  return entry && entry.day === today && typeof entry.quota_receipt === 'string' ? entry.quota_receipt : '';
+}
+
+export function formatAiQuotaBadgeText(explicitQuota = null) {
+  const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
+  const wantPro = Boolean(state.isPro || hasStoredProToken());
+  const q = explicitQuota || getActiveCachedAiQuota();
+  if (q && typeof q.remaining_sec === 'number' && typeof q.limit_sec === 'number') {
+    const remM = (Math.max(0, q.remaining_sec) / 60).toFixed(1).replace(/\.0$/, '');
+    const limM = Math.round(q.limit_sec / 60);
+    return `${q.is_pro ? 'Pro' : 'Free'} AI Quota: ${remM} / ${limM} mins left today`;
+  }
+  const defaultLimMins = wantPro
+    ? Number(proCfg.proAiMinutesPerDay) || 50
+    : Number(proCfg.freeAiMinutesPerDay) || 10;
+  return `${wantPro ? 'Pro' : 'Free'} AI Quota: ${defaultLimMins} / ${defaultLimMins} mins left today`;
+}
+
+export function refreshAiQuotaBadgeDOM(explicitQuota = null) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('ai-quota-badge');
+  if (el) {
+    el.textContent = formatAiQuotaBadgeText(explicitQuota);
+  }
+}
+
 export async function fetchAiQuotaStatus() {
   if (typeof global.fetch !== 'function' || !global.location) return null;
   try {
     const token = (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.proToken)) || '';
+    const quota_receipt = getSavedQuotaReceiptForRequest(token);
     const res = await global.fetch('/api/ai/status', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, quota_receipt }),
     });
     if (!res.ok) return null;
     const data = await res.json();
     if (data && data.ok) {
-      state.aiQuota = data;
+      saveQuotaEntry(data);
+      refreshAiQuotaBadgeDOM(data);
       return data;
     }
   } catch (_) {}
@@ -43,12 +135,18 @@ export async function fetchAiQuotaStatus() {
 async function authorizeAiQuota(durationSec) {
   if (typeof global.fetch !== 'function' || !global.location) return { ticket: '' };
   const token = (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.proToken)) || '';
+  const quota_receipt = getSavedQuotaReceiptForRequest(token);
   let res;
   try {
     res = await global.fetch('/api/ai/authorize', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ duration_sec: Math.max(1, Math.round(durationSec)), token }),
+      body: JSON.stringify({
+        duration_sec: Math.max(1, Math.round(durationSec)),
+        token,
+        quota_receipt,
+      }),
     });
   } catch (_) {
     // Offline static preview without /api backend
@@ -62,20 +160,21 @@ async function authorizeAiQuota(durationSec) {
     data = null;
   }
 
+  if (data && typeof data.limit_sec === 'number') {
+    saveQuotaEntry(data);
+    refreshAiQuotaBadgeDOM(data);
+  }
+
   if (res.status === 402 && data && data.quota_exceeded) {
-    state.aiQuota = data;
     openProModal(data.error);
     throw new AiQuotaError(data.error || 'Daily free AI limit reached. Unlock Pro Pass for 50 mins/day!', false);
   }
   if (res.status === 429 && data && data.quota_exceeded) {
-    state.aiQuota = data;
     throw new AiQuotaError(data.error || 'Daily 50-minute Pro AI quota reached (resets at midnight UTC).', true);
   }
   if (!res.ok) {
     throw new Error((data && data.error) || `Quota check failed (${res.status})`);
   }
-
-  if (data) state.aiQuota = data;
 }
 
 function getOrCreateWorker() {
