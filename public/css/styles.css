@@ -1710,6 +1710,26 @@ a.breadcrumb-link {
   background: var(--bg-surface-solid);
 }
 
+.clip-row > .flex-1 {
+  min-width: 0;
+}
+
+.medley-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.medley-title-row .tool-card-badge,
+.medley-title-row .tabular {
+  flex-shrink: 0;
+}
+
+.medley-title-row strong {
+  min-width: 0;
+}
+
 .clip-inputs-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1717,6 +1737,11 @@ a.breadcrumb-link {
   gap: 0.55rem;
   flex: 1 1 12.5rem;
   width: 100%;
+}
+
+.stack-xs > .clip-inputs-group {
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
 }
 
 @container (min-width: 30rem) {
@@ -2182,6 +2207,31 @@ a.breadcrumb-link {
 
 .pro-perks-list li + li {
   margin-top: 0.22rem;
+}
+
+.result-chain-bar {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: var(--border-hairline) solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.result-chain-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.chain-kicker {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 0.15rem;
 }
 
 /* Enterprise Multi-Column Footer with Gliding Pill Links */

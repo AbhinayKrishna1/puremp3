@@ -28,7 +28,13 @@ export function updateInspectorSummary() {
 
   const cta = $('convert-action-btn');
   if (tool.id === 'medley') {
-    cta.textContent = `Merge ${Math.max(2, state.medleySongs.length)} Songs into Medley MP3 →`;
+    if (state.medleySongs.length === 0) {
+      cta.textContent = '+ Select 2+ Songs to Merge →';
+    } else if (state.medleySongs.length === 1) {
+      cta.textContent = '+ Add 1 More Song to Merge →';
+    } else {
+      cta.textContent = `Merge ${state.medleySongs.length} Songs into Medley MP3 →`;
+    }
   } else if (state.files.length > 1) {
     cta.textContent = `Batch Convert ${state.files.length} Files to ZIP →`;
   } else if (state.trimMode === 'clips' && state.clips.length > 1 && state.multiClipOutput === 'merge') {
@@ -124,7 +130,9 @@ export async function runProcessingPipeline() {
     if (state.files.length > 1 && !(await requireProAccess())) return;
     if (state.activeTool.id === 'medley') {
       if (state.medleySongs.length < 2) {
-        throw new Error('Please add at least 2 songs to build your Dance / Sangeet Medley.');
+        const mfInput = $('medley-file-input');
+        if (mfInput && typeof mfInput.click === 'function') mfInput.click();
+        throw new Error('Add at least 1 more song above so we have 2+ songs to mix into your Medley.');
       }
       const freeMax = Number(state.config?.monetization?.pro?.freeMedleyMaxSongs || 2);
       if (
@@ -160,6 +168,7 @@ export async function runProcessingPipeline() {
         blob: encoded.blob,
         filename: `Medley_${state.medleySongs.length}Songs_${state.bitrate}kbps.${encoded.ext}`,
         previewBlob: encoded.blob,
+        outputBuffer: merged,
         badge: `✓ ${state.medleySongs.length}-Song Medley Ready (${((performance.now() - startTimePerf) / 1000).toFixed(1)}s)`,
         meta: `Duration: ${global.PureAudioEngine.formatDuration(merged.duration)} • ${global.PureAudioEngine.formatBytes(
           encoded.blob.size
@@ -306,6 +315,7 @@ export async function runProcessingPipeline() {
         blob: enc.blob,
         filename: `${baseName}_${suffix}_${kbps}kbps.${enc.ext}`,
         previewBlob: enc.blob,
+        outputBuffer: combined,
         badge: `✓ ${validClips.length > 1 ? `${validClips.length} Parts Cut & Merged` : 'Timestamp Clip Ready'} (${(
           (performance.now() - startTimePerf) /
           1000
@@ -347,6 +357,7 @@ export async function runProcessingPipeline() {
       blob: enc.blob,
       filename: `${baseName}_${kbps}kbps.${enc.ext}`,
       previewBlob: enc.blob,
+      outputBuffer: processed,
       badge: `✓ Conversion Complete (${((performance.now() - startTimePerf) / 1000).toFixed(1)}s)`,
       meta: `Length: ${global.PureAudioEngine.formatDuration(processed.duration)} • Size: ${global.PureAudioEngine.formatBytes(
         enc.blob.size
@@ -361,18 +372,85 @@ export async function runProcessingPipeline() {
   }
 }
 
-export function presentFinalResult({ blob, filename, previewBlob, badge, meta, downloadLabel, separateItems }) {
+const NEXT_TOOL_SUGGESTIONS = {
+  karaoke: ['cutter', 'medley', 'speed'],
+  vocals: ['cutter', 'booster', 'silence'],
+  cutter: ['medley', 'karaoke', 'looper'],
+  medley: ['booster', 'compress', 'cutter'],
+  opus: ['booster', 'cutter', 'silence'],
+  mp4: ['cutter', 'karaoke', 'compress'],
+  m4a: ['booster', 'silence', 'compress'],
+  silence: ['booster', 'speed', 'compress'],
+  booster: ['cutter', 'silence', 'compress'],
+  mono: ['booster', 'cutter', 'silence'],
+  speed: ['cutter', 'medley', 'looper'],
+  looper: ['medley', 'speed', 'compress'],
+};
+
+export function presentFinalResult({
+  blob,
+  filename,
+  previewBlob,
+  outputBuffer = null,
+  badge,
+  meta,
+  downloadLabel,
+  separateItems,
+}) {
   $('progress-panel').classList.add('hidden');
   $('result-panel').classList.remove('hidden');
 
   state.mainDownloadBlob = blob;
   state.mainDownloadFilename = filename;
+  state.lastOutputBuffer = outputBuffer || null;
+  state.lastOutputBlob = previewBlob || blob;
 
   $('result-badge-text').textContent = badge;
   $('result-title-text').textContent = filename;
   $('result-meta-text').textContent = meta;
   $('download-main-btn').textContent = downloadLabel || '⬇ Download MP3';
   $('result-audio-player').src = makeDownloadUrl(previewBlob);
+
+  const chainBar = $('result-chain-bar');
+  if (chainBar) {
+    const activeId = (state.activeTool && state.activeTool.id) || '';
+    const candidateIds = NEXT_TOOL_SUGGESTIONS[activeId] || ['cutter', 'medley', 'karaoke'];
+    const nextTools = outputBuffer
+      ? candidateIds
+          .filter((id) => id !== activeId)
+          .map((id) => (state.tools || []).find((t) => t.id === id))
+          .filter(Boolean)
+          .slice(0, 3)
+      : [];
+
+    const siteUrl = ((state.config && state.config.brand && state.config.brand.siteUrl) || 'https://audioslicelab.com').replace(
+      /\/+$/,
+      ''
+    );
+    const shareUrl = `${siteUrl}${(state.activeTool && state.activeTool.slug) || '/'}`;
+    const shareLabel = (state.activeTool && state.activeTool.shortName) || 'Audio Slice Lab';
+    const waText = encodeURIComponent(`Try "${shareLabel}" free online on Audio Slice Lab: ${shareUrl}`);
+
+    const pillsHtml = nextTools.length
+      ? `<div class="result-chain-pills">
+          <span class="chain-kicker">Continue with this audio:</span>
+          ${nextTools
+            .map(
+              (t) =>
+                `<button type="button" class="btn btn-sm" data-chain-tool="${escapeHTML(t.id)}">${escapeHTML(
+                  t.id === 'medley' ? 'Add to Dance Medley →' : `${t.shortName} →`
+                )}</button>`
+            )
+            .join('')}
+        </div>`
+      : '<div></div>';
+
+    chainBar.innerHTML = `
+      ${pillsHtml}
+      <a href="https://api.whatsapp.com/send?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Share Tool on WhatsApp ↗</a>
+    `;
+    chainBar.classList.remove('hidden');
+  }
 
   const sepBox = $('separate-downloads-list');
   if (separateItems && separateItems.length) {

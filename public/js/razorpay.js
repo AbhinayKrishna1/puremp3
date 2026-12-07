@@ -5,6 +5,7 @@
 import { global, STORAGE_KEYS, state, $ } from './state.js';
 import { requestJSON } from './api.js';
 import { activateProUI } from './backend.js';
+import { syncCopyKeyButton } from './dialogs.js';
 
 let sdkPromise = null;
 const PENDING_PAYMENT_KEY = 'razorpay-pending-payment';
@@ -50,9 +51,10 @@ async function verifyPendingPayment() {
       throw new Error('The server returned an invalid payment response.');
     }
     localStorage.setItem(STORAGE_KEYS.proToken, verified.token);
-    localStorage.setItem('audio_suite_license_key', verified.license_key);
+    localStorage.setItem(STORAGE_KEYS.licenseKey, verified.license_key);
     activateProUI(verified.expires_at);
     $('pro-key-input').value = verified.license_key;
+    syncCopyKeyButton();
     sessionStorage.removeItem(PENDING_PAYMENT_KEY);
     showPendingPayment();
     msg.className = 'text-xs text-success font-semibold';

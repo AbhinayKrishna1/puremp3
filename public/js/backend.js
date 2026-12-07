@@ -105,6 +105,7 @@ export function deactivateProUI() {
   state.isPro = false;
   state.aiQuota = null;
   localStorage.removeItem(STORAGE_KEYS.proToken);
+  localStorage.removeItem(STORAGE_KEYS.licenseKey);
   $('pro-header-btn').classList.remove('pro-unlocked');
   syncProPricingUI();
   $('inprogress-ad-slot').classList.remove('hidden');

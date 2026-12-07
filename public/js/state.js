@@ -3,6 +3,7 @@ export const global = globalThis;
 export const STORAGE_KEYS = {
   theme: 'audio_suite_theme',
   proToken: 'audio_suite_pro_token',
+  licenseKey: 'audio_suite_license_key',
   aiQuota: 'audio_suite_ai_quota_v1',
 };
 
@@ -42,6 +43,8 @@ export const state = {
 
   mainDownloadBlob: null,
   mainDownloadFilename: '',
+  lastOutputBuffer: null,
+  lastOutputBlob: null,
   objectUrls: [],
 };
 
