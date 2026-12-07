@@ -1,6 +1,7 @@
 import { STORAGE_KEYS, state, $ } from './state.js';
 import { activateLicense, requestJSON } from './api.js';
 import { activateProUI, deactivateProUI } from './backend.js';
+import { escapeHTML } from './processing.js';
 
 export function openProModal(customHint) {
   $('pro-modal').classList.remove('hidden');
@@ -83,6 +84,6 @@ export function openLegal(pageId) {
       }
     });
   } else {
-    body.innerHTML = (page.paragraphs || []).map((p) => `<p>${p}</p>`).join('');
+    body.innerHTML = (page.paragraphs || []).map((p) => `<p>${escapeHTML(p)}</p>`).join('');
   }
 }

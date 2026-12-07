@@ -6,6 +6,76 @@ import { renderIcon } from './icons.js';
 import { initSiteHoverSystem } from './hover-fx.js';
 import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
 
+let currentGeoPlan = null;
+
+function inferVisitorCountryCode() {
+  if (state.countryCode) return state.countryCode;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const cached = sessionStorage.getItem('asl_geo_country');
+      if (cached && /^[A-Z]{2}$/.test(cached)) return cached;
+    }
+  } catch (_) {}
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'IN';
+  } catch (_) {}
+  return 'GLOBAL';
+}
+
+export function resolveActivePlanForVisitor() {
+  const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
+  const plans = proCfg.plans || [];
+  if (!plans.length) return { id: 'india', priceDisplay: '₹99', subtext: 'Pass • No Auto-Renew' };
+
+  const cc = inferVisitorCountryCode();
+  const exact = plans.find(
+    (p) => Array.isArray(p.countries) && p.countries.map((c) => String(c).toUpperCase()).includes(cc)
+  );
+  if (exact) return exact;
+
+  const wildcard = plans.find((p) => Array.isArray(p.countries) && p.countries.includes('*'));
+  return wildcard || plans.find((p) => p.featured) || plans[0];
+}
+
+export function syncProPricingUI() {
+  const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
+  currentGeoPlan = resolveActivePlanForVisitor();
+
+  const headerBtn = $('pro-header-btn');
+  if (headerBtn && !state.isPro) {
+    const priceSuffix = currentGeoPlan ? ` · ${currentGeoPlan.priceDisplay}` : '';
+    headerBtn.textContent = `${proCfg.badgeLabel || 'Pro'}${priceSuffix}`;
+  }
+
+  const gridEl = $('pro-plans-grid');
+  if (!gridEl || !currentGeoPlan) return;
+
+  gridEl.classList.remove('choice-grid-2');
+  gridEl.innerHTML = `
+    <div class="choice-card selected text-center" data-plan-id="${escapeHTML(currentGeoPlan.id)}">
+      <div class="text-xs text-muted">${escapeHTML(currentGeoPlan.region || '')}</div>
+      <div class="text-xl font-extrabold tabular">${escapeHTML(currentGeoPlan.priceDisplay)}</div>
+      <div class="text-xs text-muted">${proCfg.passDays || 30}-Day ${escapeHTML(currentGeoPlan.subtext || '')}</div>
+    </div>
+  `;
+
+  let payBtn = $('pro-razorpay-btn');
+  if (!payBtn) {
+    payBtn = document.createElement('button');
+    payBtn.id = 'pro-razorpay-btn';
+    payBtn.type = 'button';
+    payBtn.className = 'btn btn-primary btn-lg w-full sub-divider';
+    gridEl.insertAdjacentElement('afterend', payBtn);
+    payBtn.addEventListener('click', () => {
+      if (currentGeoPlan) startRazorpayCheckout(currentGeoPlan);
+    });
+  }
+  payBtn.textContent =
+    currentGeoPlan.buttonLabel || `Pay ${currentGeoPlan.priceDisplay} via Card →`;
+  restoreRazorpayPayment();
+}
+
 export function hydrateStaticShell() {
   const { brand = {}, monetization = {}, audioDefaults = {}, legalPages = [] } = state.config;
 
@@ -58,54 +128,11 @@ export function hydrateStaticShell() {
 
   renderBitrateCards();
 
-  // Pro Header Button & Modal
+  // Pro Header Button & Modal (Single Country-Matched Plan)
   const proCfg = monetization.pro || {};
-  const plans = proCfg.plans || [];
-  let selectedPlan = plans.find((p) => p.featured) || plans[0] || { id: 'india', priceDisplay: '₹99' };
-  const priceSuffix = selectedPlan ? ` · ${selectedPlan.priceDisplay}` : '';
-  $('pro-header-btn').textContent = `${proCfg.badgeLabel || 'Pro'}${priceSuffix}`;
   $('pro-eyebrow').textContent = `${proCfg.badgeLabel || 'PRO'} (${proCfg.passDays || 30} DAYS)`;
-
   $('pro-perks-list').innerHTML = (proCfg.perks || []).map((perk) => `<li>${escapeHTML(perk)}</li>`).join('');
-
-  const renderPlanSelection = () => {
-    $('pro-plans-grid').innerHTML = plans
-      .map(
-        (p) => `
-        <button type="button" class="choice-card text-center ${selectedPlan && p.id === selectedPlan.id ? 'selected' : ''}" data-plan-id="${escapeHTML(p.id)}">
-          <div class="text-xs text-muted">${escapeHTML(p.region)}</div>
-          <div class="text-xl font-extrabold tabular">${escapeHTML(p.priceDisplay)}</div>
-          <div class="text-xs text-muted">${proCfg.passDays || 30}-Day ${escapeHTML(p.subtext)}</div>
-        </button>
-      `
-      )
-      .join('');
-
-    let payBtn = $('pro-razorpay-btn');
-    if (!payBtn) {
-      payBtn = document.createElement('button');
-      payBtn.id = 'pro-razorpay-btn';
-      payBtn.type = 'button';
-      payBtn.className = 'btn btn-primary btn-lg w-full sub-divider';
-      $('pro-plans-grid').insertAdjacentElement('afterend', payBtn);
-      payBtn.addEventListener('click', () => startRazorpayCheckout(selectedPlan));
-    }
-    payBtn.textContent = `Pay ${selectedPlan.priceDisplay} via UPI / Card →`;
-
-    $('pro-plans-grid').querySelectorAll('[data-plan-id]').forEach((card) => {
-      card.addEventListener('click', () => {
-        const chosen = plans.find((x) => x.id === card.getAttribute('data-plan-id'));
-        if (chosen) {
-          selectedPlan = chosen;
-          renderPlanSelection();
-          restoreRazorpayPayment();
-        }
-      });
-    });
-  };
-
-  renderPlanSelection();
-  restoreRazorpayPayment();
+  syncProPricingUI();
 
   $('pro-key-label').textContent = 'Already have a Pro Key? Enter to activate';
   $('pro-key-input').placeholder = 'ASL1-... or PM3-...';

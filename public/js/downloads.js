@@ -12,11 +12,16 @@ export function makeDownloadUrl(blob) {
 }
 
 export function triggerBlobDownload(blob, filename) {
-  const url = makeDownloadUrl(blob);
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch (_) {}
+  }, 60000);
 }

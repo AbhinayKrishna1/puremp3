@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
-import { triggerBlobDownload } from './downloads.js';
-import { navigateHome, openTool, isSpaPlainClick } from './navigation.js';
-import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles } from './media.js';
+import { revokeOldUrls, triggerBlobDownload } from './downloads.js';
+import { navigateHome, openTool, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
+import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles, renderMedleyList } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
 import { openProModal, handleProActivation, openLegal } from './dialogs.js';
 
@@ -195,18 +195,39 @@ export function bindEvents() {
   });
   $('reset-workspace-btn').addEventListener('click', () => {
     global.PureAudioEngine.stopPreview();
+    state.isPlayingFull = false;
+    const pfBtn = $('preview-full-btn');
+    if (pfBtn) pfBtn.textContent = '▶ Play';
     if (resultPlayer && !resultPlayer.paused) resultPlayer.pause();
     if (resultPlayer) resultPlayer.removeAttribute('src');
+    revokeOldUrls();
     $('result-panel').classList.add('hidden');
+    $('separate-downloads-list').classList.add('hidden');
     $('error-banner').classList.add('hidden');
     state.files = [];
     state.decodedBuffer = null;
     state.cachedStems = null;
+    state.mainDownloadBlob = null;
+    state.mainDownloadFilename = '';
+    if (state.activeTool && state.activeTool.id === 'medley') {
+      state.medleySongs = [];
+      renderMedleyList();
+    }
     $('loaded-file-panel').classList.add('hidden');
     $('dropzone').classList.remove('hidden');
+    renderToolSpecificControls();
     updateInspectorSummary();
     global.scrollTo({ top: 0, behavior: 'smooth' });
   });
+
+  const closeLegalModalCleanly = () => {
+    $('legal-modal').classList.add('hidden');
+    const curPath = (global.location && global.location.pathname && global.location.pathname.replace(/\/+$/, '')) || '/';
+    const isLegalSlug = ((state.config && state.config.legalPages) || []).some((p) => p.slug === curPath);
+    if (isLegalSlug && global.history && global.history.replaceState) {
+      global.history.replaceState({}, '', '/');
+    }
+  };
 
   $('pro-header-btn').addEventListener('click', () => openProModal());
   $('pro-modal-close').addEventListener('click', () => $('pro-modal').classList.add('hidden'));
@@ -217,20 +238,23 @@ export function bindEvents() {
       handleProActivation();
     }
   });
-  $('legal-modal-close').addEventListener('click', () => $('legal-modal').classList.add('hidden'));
+  $('legal-modal-close').addEventListener('click', closeLegalModalCleanly);
 
   for (const modalId of ['pro-modal', 'legal-modal']) {
     const backdrop = $(modalId);
     if (backdrop) {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) backdrop.classList.add('hidden');
+        if (e.target === backdrop) {
+          if (modalId === 'legal-modal') closeLegalModalCleanly();
+          else backdrop.classList.add('hidden');
+        }
       });
     }
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       $('pro-modal').classList.add('hidden');
-      $('legal-modal').classList.add('hidden');
+      if (!$('legal-modal').classList.contains('hidden')) closeLegalModalCleanly();
     }
   });
 

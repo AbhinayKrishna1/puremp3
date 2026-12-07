@@ -24,8 +24,10 @@
       "plans": [
         {
           "id": "india",
-          "region": "India (UPI / GPay / PhonePe)",
+          "countries": ["IN"],
+          "region": "India Pass (UPI / GPay / PhonePe / Card)",
           "priceDisplay": "₹99",
+          "buttonLabel": "Pay ₹99 via UPI / Card →",
           "amountPaise": 9900,
           "subtext": "Pass • No Auto-Renew",
           "checkoutUrl": "",
@@ -33,10 +35,12 @@
         },
         {
           "id": "global",
-          "region": "Global (Card / Apple Pay)",
-          "priceDisplay": "₹499",
+          "countries": ["*"],
+          "region": "Global Pass (Card / Apple Pay)",
+          "priceDisplay": "$5.99",
+          "buttonLabel": "Pay $5.99 (₹499) via Card →",
           "amountPaise": 49900,
-          "subtext": "Pass • Instant Key",
+          "subtext": "Pass (₹499 INR) • Instant Key • No Auto-Renew",
           "checkoutUrl": "",
           "featured": false
         }
