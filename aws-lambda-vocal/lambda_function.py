@@ -196,6 +196,8 @@ def _handle_request(event: dict[str, Any]) -> dict[str, Any]:
 
     pcm = np.frombuffer(dec.stdout, dtype=np.float32)
     num_frames = pcm.size // 2
+    if num_frames < 1024:
+        return json_resp(400, {"ok": False, "error": "Audio clip must be at least 0.1 seconds long"})
     if num_frames / SAMPLE_RATE > MAX_SLICE_SEC:
         return json_resp(400, {"ok": False, "error": f"Audio slice exceeds {MAX_SLICE_SEC}s limit"})
 

@@ -14,6 +14,7 @@ export const state = {
   activeTool: null,
   bitrate: 192,
   isPro: false,
+  countryCode: '',
 
   files: [],
   decodedBuffer: null,

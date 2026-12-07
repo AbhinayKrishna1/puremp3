@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
 import { revokeOldUrls, makeDownloadUrl, triggerBlobDownload } from './downloads.js';
 import { trackConversionStat, requireProAccess } from './backend.js';
-import { separateStemsSmart } from './ai-vocal-client.js';
+import { separateStemsSmart, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
 
 export function updateInspectorSummary() {
   const tool = state.activeTool;
@@ -136,12 +136,14 @@ export async function runProcessingPipeline() {
         return;
       }
       setProgress(12, 'Slicing & matching loudness across medley songs...');
-      const slices = state.medleySongs.map((s) => {
-        const st = Math.max(0, Math.min(s.buffer.duration - 0.1, global.PureAudioEngine.parseTimestamp(s.start, 0)));
-        const en = Math.max(
-          st + 0.1,
-          Math.min(s.buffer.duration, global.PureAudioEngine.parseTimestamp(s.end, s.buffer.duration))
-        );
+      const slices = state.medleySongs.map((s, idx) => {
+        const st = Math.max(0, Math.min(s.buffer.duration, global.PureAudioEngine.parseTimestamp(s.start, 0)));
+        const en = Math.max(0, Math.min(s.buffer.duration, global.PureAudioEngine.parseTimestamp(s.end, s.buffer.duration)));
+        if (en <= st + 0.05) {
+          throw new Error(
+            `Song #${idx + 1} (${s.file.name}): End ("To") time must be greater than Start ("From") time.`
+          );
+        }
         return global.PureAudioEngine.sliceAudioBuffer(s.buffer, st, en, 0.02);
       });
 
@@ -175,11 +177,18 @@ export async function runProcessingPipeline() {
       const namedOutputs = [];
       for (let i = 0; i < state.files.length; i++) {
         const f = state.files[i];
-        setProgress((i / state.files.length) * 90, `Batch converting (${i + 1}/${state.files.length}): ${f.name}...`);
+        const baseProg = (i / state.files.length) * 90;
+        const spanProg = 90 / state.files.length;
+        setProgress(baseProg, `Batch converting (${i + 1}/${state.files.length}): ${f.name}...`);
         const buf = i === 0 ? state.decodedBuffer : await global.PureAudioEngine.decodeMediaFile(f, (status) => {
-          setProgress((i / state.files.length) * 90, `${f.name}: ${status}`);
+          setProgress(baseProg, `${f.name}: ${status}`);
         });
-        const processed = await applyActiveToolDSP(buf);
+        const processed = await applyActiveToolDSP(buf, (dspPct, dspLabel) => {
+          setProgress(
+            baseProg + (dspPct / 100) * spanProg * 0.85,
+            `${f.name}: ${dspLabel || `Processing (${dspPct}%)...`}`
+          );
+        });
         const { kbps, forceMono } = computeTargetBitrate(processed.duration);
         const enc = await global.PureAudioEngine.encodeAudioToMp3(processed, kbps, forceMono);
         namedOutputs.push({
@@ -218,13 +227,38 @@ export async function runProcessingPipeline() {
         throw new Error('Please enter valid timestamp ranges where End Time is greater than Start Time.');
       }
 
+      const isStemTool = state.activeTool.id === 'karaoke' || state.activeTool.id === 'vocals';
+      const preCachedFullMix =
+        isStemTool && state.cachedStems && state.cachedStems.sourceBuffer === state.decodedBuffer
+          ? (() => {
+              const m = global.PureAudioEngine.mixSeparatedStems(
+                state.cachedStems,
+                state.vocalVolumePct,
+                state.musicVolumePct
+              );
+              m.isAiSeparated = Boolean(state.cachedStems.isAiSeparated);
+              return m;
+            })()
+          : null;
+
       if (validClips.length > 1 && state.multiClipOutput === 'separate') {
         const separateFiles = [];
         for (let i = 0; i < validClips.length; i++) {
           const c = validClips[i];
-          setProgress((i / validClips.length) * 90, `Encoding Part #${c.idx} (${c.rawStart}–${c.rawEnd})...`);
-          let slice = global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, c.s, c.e, 0.02);
-          slice = await applyActiveToolDSP(slice);
+          const baseP = (i / validClips.length) * 90;
+          setProgress(baseP, `Encoding Part #${c.idx} (${c.rawStart}–${c.rawEnd})...`);
+          let slice;
+          if (preCachedFullMix) {
+            slice = global.PureAudioEngine.sliceAudioBuffer(preCachedFullMix, c.s, c.e, 0.02);
+          } else {
+            slice = global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, c.s, c.e, 0.02);
+            slice = await applyActiveToolDSP(slice, (dspPct, dspLabel) => {
+              setProgress(
+                baseP + (dspPct / 100) * (90 / validClips.length) * 0.85,
+                `Part #${c.idx}: ${dspLabel || `Separating (${dspPct}%)...`}`
+              );
+            });
+          }
           const { kbps, forceMono } = computeTargetBitrate(slice.duration);
           const enc = await global.PureAudioEngine.encodeAudioToMp3(slice, kbps, forceMono);
           separateFiles.push({
@@ -249,13 +283,18 @@ export async function runProcessingPipeline() {
       }
 
       setProgress(15, `Extracting ${validClips.length} selected timestamp part${validClips.length > 1 ? 's' : ''}...`);
-      const slices = validClips.map((c) => global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, c.s, c.e, 0.02));
+      const sourceForSlices = preCachedFullMix || state.decodedBuffer;
+      const slices = validClips.map((c) => global.PureAudioEngine.sliceAudioBuffer(sourceForSlices, c.s, c.e, 0.02));
       const cfgFade = Number((state.config.audioDefaults && state.config.audioDefaults.clipTransitionFadeSec) || 0.35);
       const xfadeSec = validClips.length > 1 && $('crossfade-clips-chk').checked ? cfgFade : 0.015;
       let combined = await global.PureAudioEngine.mergeAudioBuffers(slices, xfadeSec, false);
-      combined = await applyActiveToolDSP(combined, (dspPct, dspLabel) => {
-        setProgress(15 + dspPct * 0.55, dspLabel || `Separating Voice & Music (${dspPct}%)...`);
-      });
+      if (!preCachedFullMix) {
+        combined = await applyActiveToolDSP(combined, (dspPct, dspLabel) => {
+          setProgress(15 + dspPct * 0.55, dspLabel || `Separating Voice & Music (${dspPct}%)...`);
+        });
+      } else {
+        combined.isAiSeparated = preCachedFullMix.isAiSeparated;
+      }
 
       const { kbps, forceMono } = computeTargetBitrate(combined.duration);
       const enc = await global.PureAudioEngine.encodeAudioToMp3(combined, kbps, forceMono, (p) =>
@@ -294,12 +333,7 @@ export async function runProcessingPipeline() {
       const savedSec = Math.max(0, origDuration - processed.duration);
       extraNote = ` • Saved ${global.PureAudioEngine.formatDuration(savedSec)} of silence!`;
     } else if (state.activeTool.id === 'karaoke' || state.activeTool.id === 'vocals') {
-      const qb = $('ai-quota-badge');
-      if (qb && state.aiQuota) {
-        const remM = (Math.max(0, state.aiQuota.remaining_sec) / 60).toFixed(1).replace(/\.0$/, '');
-        const limM = Math.round(state.aiQuota.limit_sec / 60);
-        qb.textContent = `${state.aiQuota.is_pro ? 'Pro' : 'Free'} AI Quota: ${remM} / ${limM} mins left today`;
-      }
+      refreshAiQuotaBadgeDOM();
       if (processed.isAiSeparated) {
         extraNote = ' • Studio Neural AI Separation';
       } else {
@@ -348,8 +382,8 @@ export function presentFinalResult({ blob, filename, previewBlob, badge, meta, d
         (item, i) => `
         <div class="clip-row">
           <div class="stack-xs">
-            <strong class="text-sm">${item.label}</strong>
-            <div class="text-xs text-muted">${item.filename} (${global.PureAudioEngine.formatBytes(item.blob.size)})</div>
+            <strong class="text-sm">${escapeHTML(item.label)}</strong>
+            <div class="text-xs text-muted">${escapeHTML(item.filename)} (${global.PureAudioEngine.formatBytes(item.blob.size)})</div>
           </div>
           <button type="button" class="btn btn-sm btn-primary" data-sep-idx="${i}">⬇ Download Clip</button>
         </div>

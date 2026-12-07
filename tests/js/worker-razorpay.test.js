@@ -17,8 +17,8 @@ function makeEnv(proConfig, overrides = {}) {
 const defaultPro = {
   passDays: 30,
   plans: [
-    { id: 'india', amountPaise: 9900 },
-    { id: 'global', amountPaise: 49900 },
+    { id: 'india', countries: ['IN'], amountPaise: 9900 },
+    { id: 'global', countries: ['*'], amountPaise: 49900 },
   ],
 };
 
@@ -300,4 +300,69 @@ test('daily AI quota persists across browser close/reopen and cold Worker isolat
   );
   const forgedData = await forgedRes.json();
   assert.equal(forgedData.used_sec, 0);
+});
+
+test('worker enforces CF-IPCountry geo-pricing (IN -> 9900 paise, non-IN -> 49900 paise even if india requested)', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const env = makeEnv(defaultPro);
+
+  // 1. /api/stats/summary returns visitor country from CF-IPCountry
+  const sumRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/stats/summary', {
+      method: 'GET',
+      headers: { 'CF-IPCountry': 'US' },
+    }),
+    env
+  );
+  const sumJson = await sumRes.json();
+  assert.equal(sumJson.country, 'US');
+
+  // 2. Overseas visitor (US) attempting to order plan_id: "india" is automatically mapped to global (49900 paise)
+  let capturedRazorpayBody = null;
+  globalThis.fetch = async (_url, opts) => {
+    capturedRazorpayBody = JSON.parse(opts.body);
+    return new Response(
+      JSON.stringify({ id: 'order_GeoUS', amount: capturedRazorpayBody.amount, currency: 'INR' }),
+      { status: 200 }
+    );
+  };
+
+  const usOrderRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/razorpay/create-order', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-IPCountry': 'US',
+      },
+      body: JSON.stringify({ plan_id: 'india' }),
+    }),
+    env
+  );
+  assert.equal(usOrderRes.status, 200);
+  const usOrder = await usOrderRes.json();
+  assert.equal(usOrder.amount, 49900);
+  assert.equal(capturedRazorpayBody.notes.plan_id, 'global');
+
+  // 3. India visitor (IN) gets the ₹99 (9900 paise) plan
+  const inOrderRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/razorpay/create-order', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-IPCountry': 'IN',
+      },
+      body: JSON.stringify({ plan_id: 'india' }),
+    }),
+    env
+  );
+  assert.equal(inOrderRes.status, 200);
+  const inOrder = await inOrderRes.json();
+  assert.equal(inOrder.amount, 9900);
+  assert.equal(capturedRazorpayBody.notes.plan_id, 'india');
 });

@@ -171,6 +171,29 @@ async function writeEdgeCachedQuotaSec(todayUtc, bucketKey, usedSec) {
   } catch (_) {}
 }
 
+function getRequestCountryCode(request) {
+  const raw = String(
+    request.headers.get('CF-IPCountry') || (request.cf && request.cf.country) || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{2}$/.test(raw) || raw === 'XX' || raw === 'T1') return '';
+  return raw;
+}
+
+function resolveGeoPlan(plans, requestedPlanId, countryCode) {
+  if (!Array.isArray(plans) || !plans.length) return null;
+  if (countryCode) {
+    const exactMatch = plans.find(
+      (p) => Array.isArray(p.countries) && p.countries.map((c) => String(c).toUpperCase()).includes(countryCode)
+    );
+    if (exactMatch) return exactMatch;
+    const wildcardMatch = plans.find((p) => Array.isArray(p.countries) && p.countries.includes('*'));
+    if (wildcardMatch) return wildcardMatch;
+  }
+  return plans.find((p) => p.id === requestedPlanId) || null;
+}
+
 async function loadDynamicProConfig(request, env) {
   if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
     const cfgUrl = new URL('/config/app-config.json', request.url);
@@ -290,7 +313,8 @@ export default {
         });
       }
       if (path === '/api/stats/summary') {
-        return jsonResponse(200, { total_conversions: edgeConversionsToday, by_tool: {} });
+        const country = getRequestCountryCode(request);
+        return jsonResponse(200, { total_conversions: edgeConversionsToday, by_tool: {}, country });
       }
       return jsonResponse(404, { error: 'API endpoint not found' });
     }
@@ -337,7 +361,8 @@ export default {
       const proCfg = await loadDynamicProConfig(request, env);
       const plans = proCfg.plans || [];
       const planId = String(body.plan_id || '').trim();
-      const plan = plans.find((p) => p.id === planId);
+      const countryCode = getRequestCountryCode(request);
+      const plan = resolveGeoPlan(plans, planId, countryCode);
       if (!plan) {
         return jsonResponse(400, { ok: false, error: 'Unknown payment plan.' });
       }

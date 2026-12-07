@@ -1,6 +1,6 @@
 import { global, STORAGE_KEYS, state, $ } from './state.js';
 import { verifyLicense, requestJSON } from './api.js';
-import { renderAdSlots } from './shell.js';
+import { renderAdSlots, syncProPricingUI } from './shell.js';
 import { drawWaveform } from './media.js';
 import { showError } from './processing.js';
 import { openProModal } from './dialogs.js';
@@ -42,6 +42,13 @@ export async function initBackendState() {
 
   try {
     const data = await requestJSON('/api/stats/summary');
+    if (data && typeof data.country === 'string' && /^[A-Z]{2}$/.test(data.country)) {
+      state.countryCode = data.country;
+      try {
+        sessionStorage.setItem('asl_geo_country', data.country);
+      } catch (_) {}
+      syncProPricingUI();
+    }
     updateStatsBadge(data.total_conversions || 0);
   } catch (error) {
     console.warn('Usage statistics are unavailable:', error);
@@ -98,10 +105,8 @@ export function deactivateProUI() {
   state.isPro = false;
   state.aiQuota = null;
   localStorage.removeItem(STORAGE_KEYS.proToken);
-  const proCfg = state.config.monetization?.pro || {};
-  const plan = (proCfg.plans || []).find((p) => p.featured) || (proCfg.plans || [])[0];
-  $('pro-header-btn').textContent = `${proCfg.badgeLabel || 'Pro'}${plan ? ` · ${plan.priceDisplay}` : ''}`;
   $('pro-header-btn').classList.remove('pro-unlocked');
+  syncProPricingUI();
   $('inprogress-ad-slot').classList.remove('hidden');
   $('leaderboard-ad-slot').classList.remove('hidden');
   renderAdSlots();

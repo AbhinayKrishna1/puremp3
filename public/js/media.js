@@ -1,6 +1,7 @@
 import { global, state, $ } from './state.js';
 import { seedClipsForDuration } from './configuration.js';
 import { requireProAccess } from './backend.js';
+import { revokeOldUrls } from './downloads.js';
 import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 
@@ -11,8 +12,13 @@ export async function handleSelectedFiles(fileList) {
   if (!fileList || !fileList.length) return;
   hideError();
   global.PureAudioEngine.stopPreview();
+  state.isPlayingFull = false;
+  const pfBtn = $('preview-full-btn');
+  if (pfBtn) pfBtn.textContent = '▶ Play';
   const resPlayer = $('result-audio-player');
   if (resPlayer && typeof resPlayer.pause === 'function' && !resPlayer.paused) resPlayer.pause();
+  if (resPlayer) resPlayer.removeAttribute('src');
+  revokeOldUrls();
   $('result-panel').classList.add('hidden');
 
   const arr = Array.from(fileList);
