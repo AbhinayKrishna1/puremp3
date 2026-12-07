@@ -14,14 +14,21 @@ let edgeConversionsToday = 0;
 let edgeDayKey = '';
 const aiDailyUsageSec = new Map();
 
-function jsonResponse(status, payload) {
+export function resetWorkerMemoryForTests() {
+  aiDailyUsageSec.clear();
+  edgeConversionsToday = 0;
+}
+
+function jsonResponse(status, payload, extraHeaders = null) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...(extraHeaders || {}),
+  };
   return new Response(JSON.stringify(payload), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers,
   });
 }
 
@@ -78,6 +85,90 @@ async function getSigningSecret(env) {
     return await hmacSha256Hex(rzpSecret, 'audioslicelab-pro-license-signing-v1');
   }
   return null;
+}
+
+async function getQuotaSigningSecret(env) {
+  const primary = await getSigningSecret(env);
+  if (primary) return primary;
+  return await hmacSha256Hex('audioslicelab-edge-quota-fallback-v1', 'daily-ai-quota-hmac');
+}
+
+function parseCookieValue(cookieHeader, targetName) {
+  if (!cookieHeader) return '';
+  const parts = String(cookieHeader).split(';');
+  for (const part of parts) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const k = part.slice(0, eq).trim();
+    if (k === targetName) {
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch (_) {
+        return part.slice(eq + 1).trim();
+      }
+    }
+  }
+  return '';
+}
+
+async function issueSignedQuotaReceipt(dayUtc, actorScope, usedSec, secret) {
+  const cleanUsed = Math.max(0, Math.round(Number(usedSec) || 0));
+  const payload = `${dayUtc}|${actorScope}|${cleanUsed}`;
+  const sig = (await hmacSha256Hex(secret, `AIQ1:${payload}`)).slice(0, 32);
+  return `${toBase64Url(payload)}.${sig}`;
+}
+
+async function verifySignedQuotaReceipt(rawReceipt, expectedDayUtc, expectedActorScope, secret) {
+  if (typeof rawReceipt !== 'string' || !rawReceipt.includes('.')) return 0;
+  const dot = rawReceipt.lastIndexOf('.');
+  const b64 = rawReceipt.slice(0, dot);
+  const sig = rawReceipt.slice(dot + 1);
+  if (sig.length !== 32) return 0;
+  let payload;
+  try {
+    payload = fromBase64Url(b64);
+  } catch (_) {
+    return 0;
+  }
+  const expectedSig = (await hmacSha256Hex(secret, `AIQ1:${payload}`)).slice(0, 32);
+  if (!timingSafeEqualStr(sig, expectedSig)) return 0;
+  const [day, scope, secStr] = payload.split('|');
+  if (day !== expectedDayUtc || scope !== expectedActorScope) return 0;
+  const parsed = Number(secStr);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+async function readEdgeCachedQuotaSec(todayUtc, bucketKey) {
+  try {
+    const cache = typeof caches !== 'undefined' && caches && caches.default;
+    if (!cache) return 0;
+    const keyReq = new Request(
+      `https://quota-cache.audioslicelab.internal/ai-daily/${todayUtc}/${encodeURIComponent(bucketKey)}`
+    );
+    const hit = await cache.match(keyReq);
+    if (!hit) return 0;
+    const data = await hit.json();
+    return Math.max(0, Number(data && data.usedSec) || 0);
+  } catch (_) {
+    return 0;
+  }
+}
+
+async function writeEdgeCachedQuotaSec(todayUtc, bucketKey, usedSec) {
+  try {
+    const cache = typeof caches !== 'undefined' && caches && caches.default;
+    if (!cache) return;
+    const keyReq = new Request(
+      `https://quota-cache.audioslicelab.internal/ai-daily/${todayUtc}/${encodeURIComponent(bucketKey)}`
+    );
+    const resp = new Response(JSON.stringify({ usedSec: Math.round(usedSec) }), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=90000',
+      },
+    });
+    await cache.put(keyReq, resp);
+  } catch (_) {}
 }
 
 async function loadDynamicProConfig(request, env) {
@@ -409,6 +500,7 @@ export default {
       const proMins = Number(proCfg.proAiMinutesPerDay) || 50;
 
       const signingSecret = await getSigningSecret(env);
+      const quotaSecret = await getQuotaSigningSecret(env);
       const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
       const verifiedPro = signingSecret && rawToken ? await verifySessionToken(rawToken, signingSecret) : null;
       const isPro = Boolean(verifiedPro);
@@ -416,18 +508,49 @@ export default {
       const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'anon')
         .split(',')[0]
         .trim();
-      const bucketKey = isPro ? `pro:${rawToken.slice(-28)}` : `ip:${clientIp}`;
+      const proScopeId = isPro ? (await hmacSha256Hex(quotaSecret, rawToken)).slice(0, 20) : '';
+      const actorScope = isPro ? `pro:${proScopeId}` : 'free';
+      const bucketKey = isPro ? `pro:${proScopeId}` : `ip:${clientIp}`;
+      const memKey = `${todayUtc}|${bucketKey}`;
+      const cookieName = isPro ? 'asl_ai_pro' : 'asl_ai_free';
       const limitSec = (isPro ? proMins : freeMins) * 60;
-      const usedSec = Number(aiDailyUsageSec.get(bucketKey) || 0);
+
+      const memUsed = Number(aiDailyUsageSec.get(memKey) || 0);
+      const edgeUsed = await readEdgeCachedQuotaSec(todayUtc, bucketKey);
+      const cookieRaw = parseCookieValue(request.headers.get('Cookie'), cookieName);
+      const cookieUsed = cookieRaw
+        ? await verifySignedQuotaReceipt(cookieRaw, todayUtc, actorScope, quotaSecret)
+        : 0;
+      const receiptRaw = typeof body.quota_receipt === 'string' ? body.quota_receipt.trim() : '';
+      const receiptUsed = receiptRaw
+        ? await verifySignedQuotaReceipt(receiptRaw, todayUtc, actorScope, quotaSecret)
+        : 0;
+
+      const usedSec = Math.max(memUsed, edgeUsed, cookieUsed, receiptUsed);
+      if (usedSec > memUsed) aiDailyUsageSec.set(memKey, usedSec);
+      if (usedSec > edgeUsed) await writeEdgeCachedQuotaSec(todayUtc, bucketKey, usedSec);
+
+      const buildQuotaHeaders = (receipt) => ({
+        'Set-Cookie': `${cookieName}=${encodeURIComponent(receipt)}; Path=/api/ai; Max-Age=90000; HttpOnly; SameSite=Lax${
+          url.protocol === 'https:' ? '; Secure' : ''
+        }`,
+      });
 
       if (path === '/api/ai/status') {
-        return jsonResponse(200, {
-          ok: true,
-          is_pro: isPro,
-          used_sec: Math.round(usedSec),
-          limit_sec: limitSec,
-          remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
-        });
+        const receipt = await issueSignedQuotaReceipt(todayUtc, actorScope, usedSec, quotaSecret);
+        return jsonResponse(
+          200,
+          {
+            ok: true,
+            day: todayUtc,
+            is_pro: isPro,
+            used_sec: Math.round(usedSec),
+            limit_sec: limitSec,
+            remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
+            quota_receipt: receipt,
+          },
+          buildQuotaHeaders(receipt)
+        );
       }
 
       const reqSec = Number(body.duration_sec);
@@ -436,40 +559,61 @@ export default {
       }
 
       if (usedSec + reqSec > limitSec) {
+        const receipt = await issueSignedQuotaReceipt(todayUtc, actorScope, usedSec, quotaSecret);
         const remMins = (Math.max(0, limitSec - usedSec) / 60).toFixed(1);
         if (!isPro) {
-          return jsonResponse(402, {
+          return jsonResponse(
+            402,
+            {
+              ok: false,
+              quota_exceeded: true,
+              day: todayUtc,
+              is_pro: false,
+              used_sec: Math.round(usedSec),
+              limit_sec: limitSec,
+              remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
+              quota_receipt: receipt,
+              error: `Free daily AI limit (${freeMins} mins/day) reached (${remMins}m left today). Unlock Pro Pass for ${proMins} mins/day!`,
+            },
+            buildQuotaHeaders(receipt)
+          );
+        }
+        return jsonResponse(
+          429,
+          {
             ok: false,
             quota_exceeded: true,
-            is_pro: false,
+            day: todayUtc,
+            is_pro: true,
             used_sec: Math.round(usedSec),
             limit_sec: limitSec,
             remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
-            error: `Free daily AI limit (${freeMins} mins/day) reached (${remMins}m left today). Unlock Pro Pass for ${proMins} mins/day!`,
-          });
-        }
-        return jsonResponse(429, {
-          ok: false,
-          quota_exceeded: true,
-          is_pro: true,
-          used_sec: Math.round(usedSec),
-          limit_sec: limitSec,
-          remaining_sec: Math.max(0, Math.round(limitSec - usedSec)),
-          error: `Daily ${proMins}-minute Pro AI limit reached (${remMins}m left). Quota resets automatically at midnight UTC.`,
-        });
+            quota_receipt: receipt,
+            error: `Daily ${proMins}-minute Pro AI limit reached (${remMins}m left). Quota resets automatically at midnight UTC.`,
+          },
+          buildQuotaHeaders(receipt)
+        );
       }
 
       if (aiDailyUsageSec.size > 10000) aiDailyUsageSec.clear();
       const nextUsed = usedSec + reqSec;
-      aiDailyUsageSec.set(bucketKey, nextUsed);
+      aiDailyUsageSec.set(memKey, nextUsed);
+      await writeEdgeCachedQuotaSec(todayUtc, bucketKey, nextUsed);
+      const nextReceipt = await issueSignedQuotaReceipt(todayUtc, actorScope, nextUsed, quotaSecret);
 
-      return jsonResponse(200, {
-        ok: true,
-        is_pro: isPro,
-        used_sec: Math.round(nextUsed),
-        limit_sec: limitSec,
-        remaining_sec: Math.max(0, Math.round(limitSec - nextUsed)),
-      });
+      return jsonResponse(
+        200,
+        {
+          ok: true,
+          day: todayUtc,
+          is_pro: isPro,
+          used_sec: Math.round(nextUsed),
+          limit_sec: limitSec,
+          remaining_sec: Math.max(0, Math.round(limitSec - nextUsed)),
+          quota_receipt: nextReceipt,
+        },
+        buildQuotaHeaders(nextReceipt)
+      );
     }
 
     return jsonResponse(404, { error: 'API endpoint not found' });

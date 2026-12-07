@@ -3,6 +3,7 @@ export const global = globalThis;
 export const STORAGE_KEYS = {
   theme: 'audio_suite_theme',
   proToken: 'audio_suite_pro_token',
+  aiQuota: 'audio_suite_ai_quota_v1',
 };
 
 export const state = {

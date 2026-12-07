@@ -5,6 +5,7 @@ import { drawWaveform } from './media.js';
 import { showError } from './processing.js';
 import { openProModal } from './dialogs.js';
 import { renderIcon } from './icons.js';
+import { fetchAiQuotaStatus, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
 
 export function initTheme() {
   const saved = localStorage.getItem(STORAGE_KEYS.theme);
@@ -81,17 +82,21 @@ function scheduleExpiryCheck(expiresAt) {
 
 export function activateProUI(expiresAt) {
   state.isPro = true;
+  state.aiQuota = null;
   const proCfg = (state.config && state.config.monetization && state.config.monetization.pro) || {};
   const btn = $('pro-header-btn');
   btn.textContent = proCfg.activeLabel || '✓ Pro Active';
   btn.classList.add('pro-unlocked');
   renderAdSlots();
+  refreshAiQuotaBadgeDOM();
+  fetchAiQuotaStatus();
   scheduleExpiryCheck(expiresAt);
 }
 
 export function deactivateProUI() {
   clearTimeout(proExpiryTimer);
   state.isPro = false;
+  state.aiQuota = null;
   localStorage.removeItem(STORAGE_KEYS.proToken);
   const proCfg = state.config.monetization?.pro || {};
   const plan = (proCfg.plans || []).find((p) => p.featured) || (proCfg.plans || [])[0];
@@ -100,6 +105,8 @@ export function deactivateProUI() {
   $('inprogress-ad-slot').classList.remove('hidden');
   $('leaderboard-ad-slot').classList.remove('hidden');
   renderAdSlots();
+  refreshAiQuotaBadgeDOM();
+  fetchAiQuotaStatus();
 }
 
 export async function requireProAccess(reason) {
