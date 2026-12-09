@@ -366,3 +366,97 @@ test('worker enforces CF-IPCountry geo-pricing (IN -> 9900 paise, non-IN -> 4990
   assert.equal(inOrder.amount, 9900);
   assert.equal(capturedRazorpayBody.notes.plan_id, 'india');
 });
+
+test('worker /api/contact delivers real email via CONTACT_EMAIL binding, blocks header injection, and rate-limits spam', async () => {
+  resetWorkerMemoryForTests();
+  const sentEmails = [];
+  const envConfigured = makeEnv(defaultPro, {
+    CONTACT_TO_EMAIL: 'owner@example.com',
+    CONTACT_EMAIL: {
+      send: async (msg) => {
+        sentEmails.push(msg);
+      },
+    },
+  });
+
+  // 1. Fails closed (503) if CONTACT_TO_EMAIL is not configured yet
+  const unconfRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://audioslicelab.com' },
+      body: JSON.stringify({ name: 'Asha', email: 'asha@example.com', message: 'Love the Sangeet mixer!' }),
+    }),
+    makeEnv(defaultPro)
+  );
+  assert.equal(unconfRes.status, 503);
+
+  // 2. Blocks CRLF header injection attempts (400)
+  const injectRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://audioslicelab.com' },
+      body: JSON.stringify({
+        name: 'Attacker',
+        email: 'bad@example.com\r\nBcc: victim@example.com',
+        message: 'Spam',
+      }),
+    }),
+    envConfigured
+  );
+  assert.equal(injectRes.status, 400);
+
+  // 3. Valid Contact Us submission sends email from contact@audioslicelab.com with Reply-To
+  const okRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/contact', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '198.51.100.25',
+        'CF-IPCountry': 'IN',
+      },
+      body: JSON.stringify({
+        name: 'Rohan Sharma',
+        email: 'rohan@example.com',
+        message: 'Can I use Pro Pass on both my phone and laptop?',
+      }),
+    }),
+    envConfigured
+  );
+  assert.equal(okRes.status, 200);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].from, 'contact@audioslicelab.com');
+  assert.equal(sentEmails[0].to, 'owner@example.com');
+  assert.match(sentEmails[0].rawMime, /Reply-To: "Rohan Sharma" <rohan@example\.com>/);
+  assert.match(sentEmails[0].rawMime, /Can I use Pro Pass on both my phone and laptop\?/);
+
+  // 4. Rate-limits after 5 messages in the same hour from one IP (429)
+  for (let i = 0; i < 4; i++) {
+    const r = await worker.fetch(
+      new Request('https://audioslicelab.com/api/contact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://audioslicelab.com',
+          'CF-Connecting-IP': '198.51.100.25',
+        },
+        body: JSON.stringify({ name: 'Rohan', email: 'rohan@example.com', message: `Follow-up ${i}` }),
+      }),
+      envConfigured
+    );
+    assert.equal(r.status, 200);
+  }
+  const throttled = await worker.fetch(
+    new Request('https://audioslicelab.com/api/contact', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://audioslicelab.com',
+        'CF-Connecting-IP': '198.51.100.25',
+      },
+      body: JSON.stringify({ name: 'Rohan', email: 'rohan@example.com', message: '6th spam message' }),
+    }),
+    envConfigured
+  );
+  assert.equal(throttled.status, 429);
+});
