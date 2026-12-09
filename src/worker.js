@@ -13,9 +13,11 @@
 let edgeConversionsToday = 0;
 let edgeDayKey = '';
 const aiDailyUsageSec = new Map();
+const contactHourlyCount = new Map();
 
 export function resetWorkerMemoryForTests() {
   aiDailyUsageSec.clear();
+  contactHourlyCount.clear();
   edgeConversionsToday = 0;
 }
 
@@ -289,6 +291,114 @@ async function readJson(request) {
   }
 }
 
+function sanitizeHeaderToken(str, maxLen = 120) {
+  return String(str || '')
+    .replace(/[\r\n\0]+/g, ' ')
+    .replace(/["<>\\]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function buildContactMimeMessage({ fromAddr, toAddr, visitorName, visitorEmail, subject, bodyText }) {
+  const msgId = `<${crypto.randomUUID()}@audioslicelab.com>`;
+  const dateHdr = new Date().toUTCString();
+  const safeName = sanitizeHeaderToken(visitorName, 100) || 'Website Visitor';
+  const safeReply = sanitizeHeaderToken(visitorEmail, 160);
+  const safeSubj = sanitizeHeaderToken(subject, 160);
+  const normalizedBody = String(bodyText || '').replace(/\r?\n/g, '\r\n');
+
+  return [
+    `From: "Audio Slice Lab Contact" <${fromAddr}>`,
+    `To: <${toAddr}>`,
+    `Reply-To: "${safeName}" <${safeReply}>`,
+    `Subject: ${safeSubj}`,
+    `Message-ID: ${msgId}`,
+    `Date: ${dateHdr}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    normalizedBody,
+    '',
+  ].join('\r\n');
+}
+
+async function dispatchContactEmail(env, { visitorName, visitorEmail, message, country, clientIp }) {
+  const toEmail = cleanSecret(env.CONTACT_TO_EMAIL);
+  const fromEmail = cleanSecret(env.CONTACT_FROM_EMAIL) || 'contact@audioslicelab.com';
+  const subject = `[Audio Slice Lab] Message from ${sanitizeHeaderToken(visitorName, 80)}`;
+  const bodyText = [
+    `New Contact Us message from Audio Slice Lab (https://audioslicelab.com)`,
+    `------------------------------------------------------------------`,
+    `Name:    ${visitorName}`,
+    `Email:   ${visitorEmail}`,
+    `Country: ${country || 'Unknown'}`,
+    `IP:      ${clientIp || 'Unknown'}`,
+    `Time:    ${new Date().toISOString()}`,
+    `------------------------------------------------------------------`,
+    '',
+    message,
+  ].join('\n');
+
+  if (env.CONTACT_EMAIL && typeof env.CONTACT_EMAIL.send === 'function' && toEmail) {
+    const rawMime = buildContactMimeMessage({
+      fromAddr: fromEmail,
+      toAddr: toEmail,
+      visitorName,
+      visitorEmail,
+      subject,
+      bodyText,
+    });
+    let emailMsgObj = null;
+    try {
+      const cfEmailMod = await import('cloudflare:email');
+      if (cfEmailMod && typeof cfEmailMod.EmailMessage === 'function') {
+        emailMsgObj = new cfEmailMod.EmailMessage(fromEmail, toEmail, rawMime);
+      }
+    } catch (_) {
+      emailMsgObj = null;
+    }
+
+    if (emailMsgObj) {
+      await env.CONTACT_EMAIL.send(emailMsgObj);
+    } else {
+      await env.CONTACT_EMAIL.send({
+        from: fromEmail,
+        to: toEmail,
+        replyTo: visitorEmail,
+        subject,
+        text: bodyText,
+        rawMime,
+      });
+    }
+    return true;
+  }
+
+  const resendKey = cleanSecret(env.RESEND_API_KEY);
+  if (resendKey && toEmail) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: cleanSecret(env.CONTACT_FROM_EMAIL) || 'Audio Slice Lab <onboarding@resend.dev>',
+        to: [toEmail],
+        reply_to: visitorEmail,
+        subject,
+        text: bodyText,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Email gateway returned HTTP ${res.status}`);
+    }
+    return true;
+  }
+
+  return false;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -342,10 +452,61 @@ export default {
       const name = String(body.name || '').trim();
       const email = String(body.email || '').trim();
       const message = String(body.message || '').trim();
-      if (!name || !email.includes('@') || !message) {
+      if (
+        !name ||
+        name.length > 120 ||
+        !email ||
+        email.length > 160 ||
+        !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
+        /[\r\n\0]/.test(name) ||
+        /[\r\n\0]/.test(email) ||
+        !message ||
+        message.length > 4000
+      ) {
         return jsonResponse(400, { ok: false, error: 'Please provide a valid name, email, and message.' });
       }
-      return jsonResponse(200, { ok: true, message: 'Thank you! Your message has been received.' });
+
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'anon')
+        .split(',')[0]
+        .trim();
+      const hourBucket = `${new Date().toISOString().slice(0, 13)}|${clientIp}`;
+      const sentThisHour = Number(contactHourlyCount.get(hourBucket) || 0);
+      if (sentThisHour >= 5) {
+        return jsonResponse(429, {
+          ok: false,
+          error: 'Too many messages sent recently. Please wait a little while before sending another.',
+        });
+      }
+
+      const country = getRequestCountryCode(request);
+      try {
+        const delivered = await dispatchContactEmail(env, {
+          visitorName: name,
+          visitorEmail: email,
+          message,
+          country,
+          clientIp,
+        });
+        if (!delivered) {
+          return jsonResponse(503, {
+            ok: false,
+            error: 'Contact email destination (CONTACT_TO_EMAIL) is not configured in Cloudflare Settings yet.',
+          });
+        }
+      } catch (err) {
+        return jsonResponse(502, {
+          ok: false,
+          error: 'Could not deliver your message right now. Please try again shortly.',
+        });
+      }
+
+      if (contactHourlyCount.size > 5000) contactHourlyCount.clear();
+      contactHourlyCount.set(hourBucket, sentThisHour + 1);
+
+      return jsonResponse(200, {
+        ok: true,
+        message: 'Thank you! Your message has been received.',
+      });
     }
 
     // 1. Create Razorpay Order (Amounts & Pass Days Read Dynamically from app-config.json)
