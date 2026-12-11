@@ -919,7 +919,7 @@ export function renderToolSpecificControls() {
         <div class="voiceover-step-card ${hasMusic ? 'is-complete' : ''}">
           <div class="row-between">
             <div class="stack-xs">
-              <span class="guide-kicker">Step 1 of 2</span>
+              <span class="guide-kicker">Step 1 of 3</span>
               <div class="text-md font-bold">Background Music or Karaoke Track</div>
             </div>
             ${hasMusic ? `<span class="tool-card-badge popular">✓ Ready</span>` : ''}
@@ -950,7 +950,7 @@ export function renderToolSpecificControls() {
         <div class="voiceover-step-card ${hasVoice ? 'is-complete' : ''}">
           <div class="row-between">
             <div class="stack-xs">
-              <span class="guide-kicker">Step 2 of 2</span>
+              <span class="guide-kicker">Step 2 of 3</span>
               <div class="text-md font-bold">Your Singing or Speaking Voice</div>
             </div>
             ${hasVoice ? `<span class="tool-card-badge popular">✓ Ready</span>` : ''}
@@ -988,22 +988,29 @@ export function renderToolSpecificControls() {
           <div id="vo-decode-hint" class="text-xs text-muted hidden"></div>
         </div>
 
-        <!-- STEP 3: MIX & STUDIO ECHO (Shown cleanly once at least one track or both are loaded) -->
-        <div class="voiceover-mix-panel ${hasMusic && hasVoice ? '' : 'hidden'}">
+        <!-- STEP 3: VOLUME CONTROLS & STUDIO VOICE EFFECT (Always visible!) -->
+        <div class="voiceover-step-card">
           <div class="row-between">
-            <div class="section-label"><span>Mix Balance &amp; Studio Voice Effect</span></div>
-            <button id="vo-preview-mix-btn" type="button" class="btn btn-sm btn-primary">▶ Hear 10s Mix Preview</button>
+            <div class="stack-xs">
+              <span class="guide-kicker">Step 3 of 3</span>
+              <div class="text-md font-bold">Adjust Voice &amp; Music Volume</div>
+            </div>
+            <button id="vo-preview-mix-btn" type="button" class="btn btn-sm ${hasMusic && hasVoice ? 'btn-primary' : ''}">▶ Hear 10s Mix Preview</button>
           </div>
 
           <div class="mixer-tracks">
-            <div class="mixer-track">
-              <span class="mixer-mute-btn">${renderIcon('mic', 'ui-icon-sm')}</span>
+            <div id="vo-voice-row" class="mixer-track ${state.overlayVoicePct === 0 ? 'is-muted' : ''}">
+              <button id="vo-mute-voice-btn" type="button" class="mixer-mute-btn" title="Mute or unmute Your Voice" aria-label="Toggle Voice mute">
+                ${renderIcon(state.overlayVoicePct === 0 ? 'vocal-off' : 'mic', 'ui-icon-sm')}
+              </button>
               <span class="mixer-track-name">Your Voice</span>
-              <input id="vo-voice-slider" type="range" min="20" max="200" step="5" value="${state.overlayVoicePct}" class="mixer-range mixer-range-voice" aria-label="Your voice volume percentage" />
+              <input id="vo-voice-slider" type="range" min="0" max="200" step="5" value="${state.overlayVoicePct}" class="mixer-range mixer-range-voice" aria-label="Your voice volume percentage" />
               <span id="vo-voice-val" class="mixer-pct mixer-pct-voice tabular">${state.overlayVoicePct}%</span>
             </div>
-            <div class="mixer-track">
-              <span class="mixer-mute-btn">${renderIcon('volume', 'ui-icon-sm')}</span>
+            <div id="vo-music-row" class="mixer-track ${state.overlayMusicPct === 0 ? 'is-muted' : ''}">
+              <button id="vo-mute-music-btn" type="button" class="mixer-mute-btn" title="Mute or unmute Music" aria-label="Toggle Music mute">
+                ${renderIcon(state.overlayMusicPct === 0 ? 'volume-off' : 'volume', 'ui-icon-sm')}
+              </button>
               <span class="mixer-track-name">Music</span>
               <input id="vo-music-slider" type="range" min="0" max="150" step="5" value="${state.overlayMusicPct}" class="mixer-range" aria-label="Background music volume percentage" />
               <span id="vo-music-val" class="mixer-pct tabular">${state.overlayMusicPct}%</span>
@@ -1026,7 +1033,7 @@ export function renderToolSpecificControls() {
             <div class="row-wrap">
               <label for="vo-start-input" class="text-xs font-semibold">Voice Starts At:</label>
               <input id="vo-start-input" type="text" class="time-input tabular" value="${escapeHTML(state.overlayStartSec)}" aria-label="Voice start time in music" />
-              <span class="text-xs text-muted">Keep <code>0:00</code> to start right away, or type e.g. <code>0:14</code> to start after song intro</span>
+              <span class="text-xs text-muted">Keep <code>0:00</code> to start right away, or e.g. <code>0:14</code> after song intro</span>
             </div>
           </div>
         </div>
@@ -1273,20 +1280,39 @@ export function renderToolSpecificControls() {
       });
     }
 
-    const voiceSlider = $('vo-voice-slider');
-    if (voiceSlider) {
-      voiceSlider.addEventListener('input', (e) => {
-        state.overlayVoicePct = Number(e.target.value);
-        $('vo-voice-val').textContent = `${state.overlayVoicePct}%`;
-      });
-    }
-    const musicSlider = $('vo-music-slider');
-    if (musicSlider) {
-      musicSlider.addEventListener('input', (e) => {
-        state.overlayMusicPct = Number(e.target.value);
-        $('vo-music-val').textContent = `${state.overlayMusicPct}%`;
-      });
-    }
+    let savedVoicePct = state.overlayVoicePct || 120;
+    let savedMusicPct = state.overlayMusicPct || 75;
+
+    const syncVoSlidersUI = () => {
+      $('vo-voice-slider').value = String(state.overlayVoicePct);
+      $('vo-voice-val').textContent = `${state.overlayVoicePct}%`;
+      $('vo-voice-row').classList.toggle('is-muted', state.overlayVoicePct === 0);
+      $('vo-mute-voice-btn').innerHTML = renderIcon(state.overlayVoicePct === 0 ? 'vocal-off' : 'mic', 'ui-icon-sm');
+
+      $('vo-music-slider').value = String(state.overlayMusicPct);
+      $('vo-music-val').textContent = `${state.overlayMusicPct}%`;
+      $('vo-music-row').classList.toggle('is-muted', state.overlayMusicPct === 0);
+      $('vo-mute-music-btn').innerHTML = renderIcon(state.overlayMusicPct === 0 ? 'volume-off' : 'volume', 'ui-icon-sm');
+    };
+
+    $('vo-voice-slider').addEventListener('input', (e) => {
+      state.overlayVoicePct = Number(e.target.value);
+      if (state.overlayVoicePct > 0) savedVoicePct = state.overlayVoicePct;
+      syncVoSlidersUI();
+    });
+    $('vo-music-slider').addEventListener('input', (e) => {
+      state.overlayMusicPct = Number(e.target.value);
+      if (state.overlayMusicPct > 0) savedMusicPct = state.overlayMusicPct;
+      syncVoSlidersUI();
+    });
+    $('vo-mute-voice-btn').addEventListener('click', () => {
+      state.overlayVoicePct = state.overlayVoicePct > 0 ? 0 : savedVoicePct || 120;
+      syncVoSlidersUI();
+    });
+    $('vo-mute-music-btn').addEventListener('click', () => {
+      state.overlayMusicPct = state.overlayMusicPct > 0 ? 0 : savedMusicPct || 75;
+      syncVoSlidersUI();
+    });
 
     box.querySelectorAll('[data-vo-style]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -1306,7 +1332,14 @@ export function renderToolSpecificControls() {
     const previewMixBtn = $('vo-preview-mix-btn');
     if (previewMixBtn) {
       previewMixBtn.addEventListener('click', async () => {
-        if (!state.decodedBuffer || !state.overlayVoiceBuffer) return;
+        if (!state.decodedBuffer) {
+          showError('Step 1: Choose a background song or karaoke file first.');
+          return;
+        }
+        if (!state.overlayVoiceBuffer) {
+          showError('Step 2: Record your voice with the mic or upload a voice file first.');
+          return;
+        }
         if (mixSamplePlaying && global.PureAudioEngine.isPreviewPlaying()) {
           mixSamplePlaying = false;
           global.PureAudioEngine.stopPreview();
