@@ -23,7 +23,7 @@
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261211g" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261211i" />
   <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Repeat a Song, Beat or Mantra Multiple Times into One MP3","url":"https://audioslicelab.com/audio-looper","image":"https://audioslicelab.com/images/og-cover.png","applicationCategory":"MultimediaApplication","operatingSystem":"Any (Web Browser)","description":"Repeat any short song clip, devotional mantra, chant, or beat 2x to 15x into one continuous MP3 file online with smooth transitions.","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Audio Slice Lab","item":"https://audioslicelab.com/"},{"@type":"ListItem","position":2,"name":"Repeat a Song, Beat or Mantra Multiple Times into One MP3","item":"https://audioslicelab.com/audio-looper"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why save a repeated MP3 instead of pressing Repeat in a music app?","acceptedAnswer":{"@type":"Answer","text":"Many Bluetooth speakers, TVs, event players, presentation slides, and video editors add an awkward pause between repeats or have no single-song loop button. One combined MP3 plays smoothly everywhere."}},{"@type":"Question","name":"How do I repeat just a 15-second part of a longer song?","acceptedAnswer":{"@type":"Answer","text":"Switch Audio Range Selection to Custom Time Parts, enter the 15-second start and end time, pick how many repeats you want, and download."}},{"@type":"Question","name":"Will there be a click or gap each time the audio repeats?","acceptedAnswer":{"@type":"Answer","text":"No. Each repeat blends smoothly into the next so there are no harsh clicks."}},{"@type":"Question","name":"How can I make 108 mantra repeats?","acceptedAnswer":{"@type":"Answer","text":"Download a 10x or 15x MP3 first, then drop that new MP3 right back in and repeat it again (for example 10x followed by 11x gives 110 continuous chants)."}},{"@type":"Question","name":"How do I avoid an awkward pause between each repeat?","acceptedAnswer":{"@type":"Answer","text":"Use Custom Time Parts to trim out any silent tail at the very end of your clip before looping—our engine then applies a smooth micro-fade across every repeat seam."}},{"@type":"Question","name":"Does repeating a clip 10 times take 10 times longer to upload?","acceptedAnswer":{"@type":"Answer","text":"There is zero upload at all—your file is read once in your browser RAM and multiplied locally in just a few seconds."}}]}]}</script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
@@ -472,11 +472,22 @@
       <div id="pro-plans-grid" class="choice-grid-2"></div>
 
       <div class="sub-divider stack-sm">
-        <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
+        <div class="row-between">
+          <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
+          <button id="pro-recover-toggle-btn" type="button" class="pro-recover-link">Paid via UPI / Card? Restore Pass</button>
+        </div>
         <div class="row-wrap">
           <input id="pro-key-input" type="text" class="input-field flex-1" />
           <button id="pro-copy-key-btn" type="button" class="btn shrink-0 hidden">Copy Key</button>
           <button id="pro-activate-btn" type="button" class="btn btn-primary shrink-0">Activate</button>
+        </div>
+        <div id="pro-recover-panel" class="pro-recover-panel hidden stack-sm">
+          <div class="text-xs text-muted">Bought a pass in the last 30 days? Enter your checkout mobile number plus your <strong>12-digit UPI Ref / UTR</strong> (from GPay / PhonePe) or <strong>checkout email</strong>:</div>
+          <div class="choice-grid-2">
+            <input id="pro-recover-phone" type="tel" inputmode="numeric" class="input-field" placeholder="10-digit Mobile Number" maxlength="16" />
+            <input id="pro-recover-proof" type="text" class="input-field" placeholder="12-digit UPI Ref / Email / pay_..." maxlength="160" />
+          </div>
+          <button id="pro-recover-submit-btn" type="button" class="btn w-full">Find &amp; Restore My Pass</button>
         </div>
         <div id="pro-feedback-msg" class="text-xs"></div>
       </div>

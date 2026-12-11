@@ -460,3 +460,191 @@ test('worker /api/contact delivers real email via CONTACT_EMAIL binding, blocks 
   );
   assert.equal(throttled.status, 429);
 });
+
+test('Pro Pass sets HttpOnly asl_pro_pass cookie and auto-restores across cleared localStorage', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const env = makeEnv({ ...defaultPro, freeAiMinutesPerDay: 10, proAiMinutesPerDay: 50 });
+  resetWorkerMemoryForTests();
+
+  const orderId = 'order_CookiePersist1';
+  const paymentId = 'pay_CookiePersist1';
+  const sig = crypto.createHmac('sha256', 'mock_secret_value_456').update(`${orderId}|${paymentId}`).digest('hex');
+  const createdSec = Math.floor(Date.now() / 1000) - 3 * 86400; // Bought 3 days ago
+
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        id: paymentId,
+        order_id: orderId,
+        amount: 9900,
+        currency: 'INR',
+        status: 'captured',
+        created_at: createdSec,
+      }),
+      { status: 200 }
+    );
+
+  const verifyRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/razorpay/verify-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://audioslicelab.com' },
+      body: JSON.stringify({
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: sig,
+      }),
+    }),
+    env
+  );
+  assert.equal(verifyRes.status, 200);
+  const setCookie = verifyRes.headers.get('Set-Cookie') || '';
+  assert.match(setCookie, /^asl_pro_pass=/);
+  assert.match(setCookie, /HttpOnly/);
+  const cookiePair = setCookie.split(';')[0];
+
+  // Simulate localStorage completely cleared on phone -> GET /api/stats/summary restores token + license_key via cookie!
+  const summaryRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/stats/summary', {
+      method: 'GET',
+      headers: { Cookie: cookiePair, 'CF-IPCountry': 'IN' },
+    }),
+    env
+  );
+  assert.equal(summaryRes.status, 200);
+  const summaryData = await summaryRes.json();
+  assert.equal(summaryData.pro_session?.valid, true);
+  assert.equal(summaryData.pro_session?.expires_at, createdSec + 30 * 86400);
+  assert.match(summaryData.pro_session?.license_key || '', /^ASL1-/);
+
+  // /api/pro/verify with empty token body also restores from cookie
+  const vCookieRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/pro/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://audioslicelab.com', Cookie: cookiePair },
+      body: JSON.stringify({ token: '' }),
+    }),
+    env
+  );
+  const vCookieData = await vCookieRes.json();
+  assert.equal(vCookieData.valid, true);
+  assert.ok(vCookieData.token);
+
+  // /api/ai/status with empty token body also honors Pro 50 mins/day via cookie
+  const aiRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/ai/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://audioslicelab.com', Cookie: cookiePair },
+      body: JSON.stringify({ token: '' }),
+    }),
+    env
+  );
+  const aiData = await aiRes.json();
+  assert.equal(aiData.is_pro, true);
+  assert.equal(aiData.limit_sec, 3000);
+});
+
+test('worker /api/pro/recover restores passes by Payment ID or Phone + UPI RRN/Email with exact remaining expiry and blocks guessing', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const env = makeEnv(defaultPro);
+  resetWorkerMemoryForTests();
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const bought4DaysAgo = nowSec - 4 * 86400;
+  const expired35DaysAgo = nowSec - 35 * 86400;
+
+  const mockPayments = [
+    {
+      id: 'pay_Recent99PassAbc',
+      order_id: 'order_Recent99OrderAbc',
+      amount: 9900,
+      currency: 'INR',
+      status: 'captured',
+      created_at: bought4DaysAgo,
+      contact: '+91 98765 43210',
+      email: 'customer@example.com',
+      vpa: '9876543210@ybl',
+      acquirer_data: { rrn: '434519283746' },
+    },
+    {
+      id: 'pay_OldExpiredPass99',
+      order_id: 'order_OldExpiredOrder',
+      amount: 9900,
+      currency: 'INR',
+      status: 'captured',
+      created_at: expired35DaysAgo,
+      contact: '+919999988888',
+      email: 'old@example.com',
+      acquirer_data: { rrn: '111122223333' },
+    },
+  ];
+
+  globalThis.fetch = async (reqUrl) => {
+    const u = String(reqUrl);
+    if (u.includes('/v1/payments/pay_Recent99PassAbc')) {
+      return new Response(JSON.stringify(mockPayments[0]), { status: 200 });
+    }
+    if (u.includes('/v1/payments/pay_OldExpiredPass99')) {
+      return new Response(JSON.stringify(mockPayments[1]), { status: 200 });
+    }
+    if (u.includes('/v1/payments?')) {
+      return new Response(JSON.stringify({ items: mockPayments }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ error: { description: 'Not found' } }), { status: 404 });
+  };
+
+  const recover = (body, ip = '203.0.113.88') =>
+    worker.fetch(
+      new Request('https://audioslicelab.com/api/pro/recover', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://audioslicelab.com',
+          'CF-Connecting-IP': ip,
+        },
+        body: JSON.stringify(body),
+      }),
+      env
+    );
+
+  // 1. Direct Payment ID recovery -> exact remaining 26-day expiry (bought4DaysAgo + 30d)
+  const r1 = await recover({ payment_id: 'pay_Recent99PassAbc' }, '203.0.113.10');
+  assert.equal(r1.status, 200);
+  const d1 = await r1.json();
+  assert.equal(d1.ok, true);
+  assert.equal(d1.expires_at, bought4DaysAgo + 30 * 86400);
+  assert.match(d1.license_key, /^ASL1-/);
+  assert.match(r1.headers.get('Set-Cookie') || '', /^asl_pro_pass=/);
+
+  // 2. Phone + 12-digit GPay/PhonePe UPI RRN recovery -> 200 OK
+  const r2 = await recover({ phone: '9876543210', proof: '4345 1928 3746' }, '203.0.113.11');
+  assert.equal(r2.status, 200);
+  const d2 = await r2.json();
+  assert.equal(d2.expires_at, bought4DaysAgo + 30 * 86400);
+
+  // 3. Phone + Checkout Email recovery -> 200 OK
+  const r3 = await recover({ phone: '+91-9876543210', proof: 'Customer@Example.com' }, '203.0.113.12');
+  assert.equal(r3.status, 200);
+
+  // 4. Rejects phone-derived VPA guessing (9876543210@ybl) -> 404
+  const rGuess = await recover({ phone: '9876543210', proof: '9876543210@ybl' }, '203.0.113.13');
+  assert.equal(rGuess.status, 404);
+
+  // 5. Rejects expired pass (>30 days old) -> 400
+  const rExp = await recover({ payment_id: 'pay_OldExpiredPass99' }, '203.0.113.14');
+  assert.equal(rExp.status, 400);
+
+  // 6. Enforces 6 attempts/hr IP rate limit -> 429
+  for (let i = 0; i < 6; i++) {
+    await recover({ payment_id: 'pay_NonExistent1234' }, '203.0.113.99');
+  }
+  const rLimited = await recover({ payment_id: 'pay_Recent99PassAbc' }, '203.0.113.99');
+  assert.equal(rLimited.status, 429);
+});

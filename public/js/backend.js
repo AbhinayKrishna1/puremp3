@@ -1,5 +1,5 @@
 import { global, STORAGE_KEYS, state, $ } from './state.js';
-import { verifyLicense, requestJSON } from './api.js';
+import { activateLicense, verifyLicense, requestJSON } from './api.js';
 import { renderAdSlots, syncProPricingUI } from './shell.js';
 import { drawWaveform } from './media.js';
 import { showError } from './processing.js';
@@ -27,13 +27,33 @@ export function applyTheme(theme) {
 
 export async function initBackendState() {
   const savedToken = localStorage.getItem(STORAGE_KEYS.proToken);
-  if (savedToken) {
+  const savedKey = localStorage.getItem(STORAGE_KEYS.licenseKey);
+  if (savedToken || savedKey) {
     try {
-      const verified = await verifyLicense(savedToken);
-      if (verified) activateProUI(verified.expires_at);
-      else deactivateProUI();
+      let verified = savedToken ? await verifyLicense(savedToken) : null;
+      if (!verified && savedKey) {
+        try {
+          const reactivated = await activateLicense(savedKey);
+          localStorage.setItem(STORAGE_KEYS.proToken, reactivated.token);
+          verified = {
+            valid: true,
+            expires_at: reactivated.expires_at,
+            token: reactivated.token,
+            license_key: savedKey,
+          };
+        } catch (keyErr) {
+          if (!keyErr.status || keyErr.status >= 500) throw keyErr;
+        }
+      }
+      if (verified) {
+        if (verified.token) localStorage.setItem(STORAGE_KEYS.proToken, verified.token);
+        if (verified.license_key && !savedKey) localStorage.setItem(STORAGE_KEYS.licenseKey, verified.license_key);
+        activateProUI(verified.expires_at);
+      } else {
+        deactivateProUI({ clearStorage: true });
+      }
     } catch (error) {
-      deactivateProUI();
+      deactivateProUI({ clearStorage: false });
       showError(`Unable to verify Pro access: ${error.message}`);
     }
   } else {
@@ -42,6 +62,22 @@ export async function initBackendState() {
 
   try {
     const data = await requestJSON('/api/stats/summary');
+    if (
+      !state.isPro &&
+      data &&
+      data.pro_session &&
+      data.pro_session.valid === true &&
+      typeof data.pro_session.token === 'string' &&
+      Number(data.pro_session.expires_at) * 1000 > Date.now()
+    ) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.proToken, data.pro_session.token);
+        if (data.pro_session.license_key) {
+          localStorage.setItem(STORAGE_KEYS.licenseKey, data.pro_session.license_key);
+        }
+      } catch (_) {}
+      activateProUI(data.pro_session.expires_at);
+    }
     if (data && typeof data.country === 'string' && /^[A-Z]{2}$/.test(data.country)) {
       state.countryCode = data.country;
       try {
@@ -100,12 +136,15 @@ export function activateProUI(expiresAt) {
   scheduleExpiryCheck(expiresAt);
 }
 
-export function deactivateProUI() {
+export function deactivateProUI(options = {}) {
+  const clearStorage = options.clearStorage !== false;
   clearTimeout(proExpiryTimer);
   state.isPro = false;
   state.aiQuota = null;
-  localStorage.removeItem(STORAGE_KEYS.proToken);
-  localStorage.removeItem(STORAGE_KEYS.licenseKey);
+  if (clearStorage) {
+    localStorage.removeItem(STORAGE_KEYS.proToken);
+    localStorage.removeItem(STORAGE_KEYS.licenseKey);
+  }
   $('pro-header-btn').classList.remove('pro-unlocked');
   syncProPricingUI();
   $('inprogress-ad-slot').classList.remove('hidden');
@@ -117,13 +156,34 @@ export function deactivateProUI() {
 
 export async function requireProAccess(reason) {
   const token = localStorage.getItem(STORAGE_KEYS.proToken);
+  const savedKey = localStorage.getItem(STORAGE_KEYS.licenseKey);
   try {
-    const verified = token ? await verifyLicense(token) : null;
-    if (!verified) throw new Error(reason || 'Activate a valid Pro license to use batch mode.');
+    let verified = token ? await verifyLicense(token) : null;
+    if (!verified && savedKey) {
+      try {
+        const reactivated = await activateLicense(savedKey);
+        localStorage.setItem(STORAGE_KEYS.proToken, reactivated.token);
+        verified = {
+          valid: true,
+          expires_at: reactivated.expires_at,
+          token: reactivated.token,
+          license_key: savedKey,
+        };
+      } catch (keyErr) {
+        if (!keyErr.status || keyErr.status >= 500) throw keyErr;
+      }
+    }
+    if (!verified) {
+      deactivateProUI({ clearStorage: true });
+      openProModal(reason || 'Activate a valid Pro license to use batch mode.');
+      return false;
+    }
+    if (verified.token) localStorage.setItem(STORAGE_KEYS.proToken, verified.token);
+    if (verified.license_key && !savedKey) localStorage.setItem(STORAGE_KEYS.licenseKey, verified.license_key);
     activateProUI(verified.expires_at);
     return true;
   } catch (error) {
-    deactivateProUI();
+    deactivateProUI({ clearStorage: false });
     openProModal(error.message);
     return false;
   }

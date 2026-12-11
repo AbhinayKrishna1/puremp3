@@ -14,11 +14,30 @@ let edgeConversionsToday = 0;
 let edgeDayKey = '';
 const aiDailyUsageSec = new Map();
 const contactHourlyCount = new Map();
+const recoverHourlyCount = new Map();
+const PRO_COOKIE_NAME = 'asl_pro_pass';
 
 export function resetWorkerMemoryForTests() {
   aiDailyUsageSec.clear();
   contactHourlyCount.clear();
+  recoverHourlyCount.clear();
   edgeConversionsToday = 0;
+}
+
+function buildProCookieHeaders(token, expiresAtSec, isHttps) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const maxAge = Math.max(0, Math.round(Number(expiresAtSec) - nowSec));
+  return {
+    'Set-Cookie': `${PRO_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/api; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${
+      isHttps ? '; Secure' : ''
+    }`,
+  };
+}
+
+function clearProCookieHeaders(isHttps) {
+  return {
+    'Set-Cookie': `${PRO_COOKIE_NAME}=; Path=/api; Max-Age=0; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`,
+  };
 }
 
 function jsonResponse(status, payload, extraHeaders = null) {
@@ -424,7 +443,28 @@ export default {
       }
       if (path === '/api/stats/summary') {
         const country = getRequestCountryCode(request);
-        return jsonResponse(200, { total_conversions: edgeConversionsToday, by_tool: {}, country });
+        const cookieToken = parseCookieValue(request.headers.get('Cookie'), PRO_COOKIE_NAME);
+        let proSession = null;
+        if (cookieToken) {
+          const signingSecret = await getSigningSecret(env);
+          const verified = signingSecret ? await verifySessionToken(cookieToken, signingSecret) : null;
+          if (verified) {
+            const derivedKey = await issueSignedLicenseKey(verified.plan, verified.expires_at, signingSecret);
+            proSession = {
+              valid: true,
+              plan: verified.plan,
+              expires_at: verified.expires_at,
+              token: cookieToken,
+              license_key: derivedKey,
+            };
+          }
+        }
+        return jsonResponse(200, {
+          total_conversions: edgeConversionsToday,
+          by_tool: {},
+          country,
+          ...(proSession ? { pro_session: proSession } : {}),
+        });
       }
       return jsonResponse(404, { error: 'API endpoint not found' });
     }
@@ -635,18 +675,23 @@ export default {
       const planLabel = `${days}-Day Pro Pass (${matchedPlan.id})`;
       const signingSecret = await getSigningSecret(env);
       const now = Math.floor(Date.now() / 1000);
-      const licenseExpiresAt = now + days * 86400;
+      const baseCreated = Number(payment.created_at);
+      const licenseExpiresAt = (Number.isFinite(baseCreated) && baseCreated > 0 ? baseCreated : now) + days * 86400;
       const licenseKey = await issueSignedLicenseKey(planLabel, licenseExpiresAt, signingSecret);
       const session = await issueSessionToken(planLabel, licenseExpiresAt, signingSecret);
 
-      return jsonResponse(200, {
-        ok: true,
-        plan: planLabel,
-        license_key: licenseKey,
-        license_expires_at: licenseExpiresAt,
-        token: session.token,
-        expires_at: session.expires_at,
-      });
+      return jsonResponse(
+        200,
+        {
+          ok: true,
+          plan: planLabel,
+          license_key: licenseKey,
+          license_expires_at: licenseExpiresAt,
+          token: session.token,
+          expires_at: session.expires_at,
+        },
+        buildProCookieHeaders(session.token, session.expires_at, url.protocol === 'https:')
+      );
     }
 
     // 3. Activate Portable Pro Key (ASL1-...)
@@ -661,22 +706,238 @@ export default {
         return jsonResponse(400, { ok: false, error: 'Invalid or expired Pro license key.' });
       }
       const session = await issueSessionToken(verifiedKey.plan, verifiedKey.licenseExpiresAt, signingSecret);
-      return jsonResponse(200, {
-        ok: true,
-        plan: verifiedKey.plan,
-        expires_at: session.expires_at,
-        token: session.token,
-      });
+      return jsonResponse(
+        200,
+        {
+          ok: true,
+          plan: verifiedKey.plan,
+          expires_at: session.expires_at,
+          token: session.token,
+        },
+        buildProCookieHeaders(session.token, session.expires_at, url.protocol === 'https:')
+      );
     }
 
-    // 4. Verify Active Session Token
+    // 3b. Self-Serve Recover Purchased Pro Pass via Razorpay Payment ID, Order ID, or Phone + UPI Ref / Email
+    if (path === '/api/pro/recover') {
+      const keyId = cleanSecret(env.RAZORPAY_KEY_ID);
+      const keySecret = cleanSecret(env.RAZORPAY_KEY_SECRET);
+      const signingSecret = await getSigningSecret(env);
+      if (!keyId || !keySecret || !signingSecret) {
+        return jsonResponse(503, { ok: false, error: 'Payment recovery service is not configured yet.' });
+      }
+
+      const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'anon')
+        .split(',')[0]
+        .trim();
+      const hourBucket = `${new Date().toISOString().slice(0, 13)}|${clientIp}`;
+      const attemptsThisHour = Number(recoverHourlyCount.get(hourBucket) || 0);
+      if (attemptsThisHour >= 6) {
+        return jsonResponse(429, {
+          ok: false,
+          error: 'Too many recovery attempts recently. Please wait a little while before trying again.',
+        });
+      }
+      if (recoverHourlyCount.size > 5000) recoverHourlyCount.clear();
+      recoverHourlyCount.set(hourBucket, attemptsThisHour + 1);
+
+      const rawDirectId = String(body.payment_id || body.order_id || '').trim();
+      const rawPhone = String(body.phone || '').trim();
+      const rawProof = String(body.proof || '').trim();
+
+      const directCandidate = /^((pay|order)_[A-Za-z0-9]{8,32})$/.test(rawDirectId)
+        ? rawDirectId
+        : /^((pay|order)_[A-Za-z0-9]{8,32})$/.test(rawProof)
+          ? rawProof
+          : '';
+
+      const proCfg = await loadDynamicProConfig(request, env);
+      const days = Number(proCfg.passDays) || 30;
+      const validAmounts = new Set((proCfg.plans || []).map((p) => Number(p.amountPaise)).filter((n) => n > 0));
+      const nowSec = Math.floor(Date.now() / 1000);
+      const minCreatedSec = nowSec - days * 86400;
+      const authHeader = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+
+      let matchedPayment = null;
+
+      if (directCandidate.startsWith('pay_')) {
+        try {
+          const rRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(directCandidate)}`, {
+            headers: { Authorization: authHeader },
+          });
+          if (rRes.status === 401 || rRes.status === 403) {
+            return jsonResponse(401, { ok: false, error: 'Payment gateway authentication failed.' });
+          }
+          if (rRes.ok) {
+            const p = await rRes.json();
+            if (p && p.id === directCandidate && p.status === 'captured' && p.currency === 'INR' && validAmounts.has(Number(p.amount))) {
+              matchedPayment = p;
+            }
+          }
+        } catch (_) {
+          return jsonResponse(502, { ok: false, error: 'Could not reach Razorpay right now. Please try again shortly.' });
+        }
+      } else if (directCandidate.startsWith('order_')) {
+        try {
+          const rRes = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(directCandidate)}/payments`, {
+            headers: { Authorization: authHeader },
+          });
+          if (rRes.status === 401 || rRes.status === 403) {
+            return jsonResponse(401, { ok: false, error: 'Payment gateway authentication failed.' });
+          }
+          if (rRes.ok) {
+            const data = await rRes.json();
+            const items = (data && Array.isArray(data.items) && data.items) || [];
+            matchedPayment =
+              items.find((p) => p && p.status === 'captured' && p.currency === 'INR' && validAmounts.has(Number(p.amount))) || null;
+          }
+        } catch (_) {
+          return jsonResponse(502, { ok: false, error: 'Could not reach Razorpay right now. Please try again shortly.' });
+        }
+      } else {
+        const phoneDigits = rawPhone.replace(/\D+/g, '');
+        const cleanProof = rawProof.trim();
+        if (phoneDigits.length < 10 || cleanProof.length < 6) {
+          return jsonResponse(400, {
+            ok: false,
+            error: 'Enter your 10-digit mobile number plus your 12-digit UPI Ref/UTR number, checkout email, or Razorpay Payment ID (pay_...).',
+          });
+        }
+        const phoneTail = phoneDigits.slice(-10);
+        const proofIsAddr = cleanProof.includes('@');
+        const proofLower = cleanProof.toLowerCase();
+        const proofRef = cleanProof.replace(/[\s-]+/g, '').toLowerCase();
+
+        if (!proofIsAddr && !/^[a-z0-9]{8,32}$/.test(proofRef)) {
+          return jsonResponse(400, {
+            ok: false,
+            error: 'Enter a valid 12-digit UPI Ref/UTR number, checkout email, or Razorpay Payment ID (pay_...).',
+          });
+        }
+
+        try {
+          for (let page = 0; page < 5; page++) {
+            const skip = page * 100;
+            const listUrl = `https://api.razorpay.com/v1/payments?from=${minCreatedSec}&count=100&skip=${skip}`;
+            const rRes = await fetch(listUrl, { headers: { Authorization: authHeader } });
+            if (rRes.status === 401 || rRes.status === 403) {
+              return jsonResponse(401, { ok: false, error: 'Payment gateway authentication failed.' });
+            }
+            if (!rRes.ok) {
+              return jsonResponse(502, { ok: false, error: 'Could not verify recent payments right now. Please try again.' });
+            }
+            const data = await rRes.json();
+            const items = (data && Array.isArray(data.items) && data.items) || [];
+            for (const p of items) {
+              if (!p || p.status !== 'captured' || p.currency !== 'INR' || !validAmounts.has(Number(p.amount))) continue;
+              const pDigits = String(p.contact || '').replace(/\D+/g, '');
+              if (pDigits.length < 10 || pDigits.slice(-10) !== phoneTail) continue;
+
+              let proofMatches = false;
+              if (proofIsAddr) {
+                const pEmail = String(p.email || '').trim().toLowerCase();
+                if (pEmail && pEmail !== 'void@razorpay.com' && pEmail === proofLower) {
+                  proofMatches = true;
+                } else {
+                  const pVpa = String(p.vpa || '').trim().toLowerCase();
+                  const vpaUser = pVpa.split('@')[0] || '';
+                  if (pVpa && pVpa === proofLower && !/^\+?\d+$/.test(vpaUser) && !vpaUser.includes(phoneTail)) {
+                    proofMatches = true;
+                  }
+                }
+              } else {
+                const acq = p.acquirer_data || {};
+                const candidates = [acq.rrn, acq.upi_transaction_id, acq.bank_transaction_id, acq.auth_code]
+                  .map((v) => String(v || '').replace(/[\s-]+/g, '').toLowerCase())
+                  .filter((v) => v.length >= 6);
+                if (candidates.includes(proofRef) || String(p.id || '').toLowerCase() === `pay_${proofRef}`) {
+                  proofMatches = true;
+                }
+              }
+
+              if (proofMatches) {
+                matchedPayment = p;
+                break;
+              }
+            }
+            if (matchedPayment || items.length < 100) break;
+          }
+        } catch (_) {
+          return jsonResponse(502, { ok: false, error: 'Could not reach Razorpay right now. Please try again shortly.' });
+        }
+      }
+
+      if (!matchedPayment) {
+        return jsonResponse(404, {
+          ok: false,
+          error: 'No matching active Pro Pass payment found in the last 30 days. Double-check your UPI Ref/UTR, email, or pay_... ID.',
+        });
+      }
+
+      const createdSec = Number(matchedPayment.created_at);
+      if (!Number.isFinite(createdSec) || createdSec <= 0) {
+        return jsonResponse(500, { ok: false, error: 'Payment timestamp could not be verified.' });
+      }
+      const licenseExpiresAt = createdSec + days * 86400;
+      if (licenseExpiresAt <= nowSec) {
+        return jsonResponse(400, {
+          ok: false,
+          error: 'This Pro Pass has completed its 30-day validity period.',
+        });
+      }
+
+      const matchedPlan = (proCfg.plans || []).find((p) => Number(p.amountPaise) === Number(matchedPayment.amount));
+      const planLabel = `${days}-Day Pro Pass (${(matchedPlan && matchedPlan.id) || 'pro'})`;
+      const licenseKey = await issueSignedLicenseKey(planLabel, licenseExpiresAt, signingSecret);
+      const session = await issueSessionToken(planLabel, licenseExpiresAt, signingSecret);
+
+      return jsonResponse(
+        200,
+        {
+          ok: true,
+          plan: planLabel,
+          license_key: licenseKey,
+          license_expires_at: licenseExpiresAt,
+          token: session.token,
+          expires_at: session.expires_at,
+        },
+        buildProCookieHeaders(session.token, session.expires_at, url.protocol === 'https:')
+      );
+    }
+
+    // 4. Verify Active Session Token (with automatic HttpOnly Cookie Fallback & Refresh)
     if (path === '/api/pro/verify') {
       const signingSecret = await getSigningSecret(env);
       if (!signingSecret) {
         return jsonResponse(200, { valid: false });
       }
-      const verified = await verifySessionToken(body.token, signingSecret);
-      return jsonResponse(200, { valid: Boolean(verified), ...(verified || {}) });
+      const bodyToken = typeof body.token === 'string' ? body.token.trim() : '';
+      const cookieToken = parseCookieValue(request.headers.get('Cookie'), PRO_COOKIE_NAME);
+      let activeToken = bodyToken;
+      let verified = bodyToken ? await verifySessionToken(bodyToken, signingSecret) : null;
+      if (!verified && cookieToken && cookieToken !== bodyToken) {
+        verified = await verifySessionToken(cookieToken, signingSecret);
+        if (verified) activeToken = cookieToken;
+      }
+      if (verified) {
+        const derivedKey = await issueSignedLicenseKey(verified.plan, verified.expires_at, signingSecret);
+        return jsonResponse(
+          200,
+          {
+            valid: true,
+            plan: verified.plan,
+            expires_at: verified.expires_at,
+            token: activeToken,
+            license_key: derivedKey,
+          },
+          buildProCookieHeaders(activeToken, verified.expires_at, url.protocol === 'https:')
+        );
+      }
+      return jsonResponse(
+        200,
+        { valid: false },
+        cookieToken ? clearProCookieHeaders(url.protocol === 'https:') : null
+      );
     }
 
     // 5. Daily AI Separation Minute Quota (10 mins/day Free, 50 mins/day Pro)
@@ -687,14 +948,21 @@ export default {
 
       const signingSecret = await getSigningSecret(env);
       const quotaSecret = await getQuotaSigningSecret(env);
-      const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
-      const verifiedPro = signingSecret && rawToken ? await verifySessionToken(rawToken, signingSecret) : null;
+      const bodyToken = typeof body.token === 'string' ? body.token.trim() : '';
+      const cookieToken = parseCookieValue(request.headers.get('Cookie'), PRO_COOKIE_NAME);
+      const rawToken = bodyToken || cookieToken;
+      let verifiedPro = signingSecret && rawToken ? await verifySessionToken(rawToken, signingSecret) : null;
+      let effectiveProToken = rawToken;
+      if (!verifiedPro && signingSecret && bodyToken && cookieToken && cookieToken !== bodyToken) {
+        verifiedPro = await verifySessionToken(cookieToken, signingSecret);
+        if (verifiedPro) effectiveProToken = cookieToken;
+      }
       const isPro = Boolean(verifiedPro);
 
       const clientIp = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'anon')
         .split(',')[0]
         .trim();
-      const proScopeId = isPro ? (await hmacSha256Hex(quotaSecret, rawToken)).slice(0, 20) : '';
+      const proScopeId = isPro ? (await hmacSha256Hex(quotaSecret, effectiveProToken)).slice(0, 20) : '';
       const actorScope = isPro ? `pro:${proScopeId}` : 'free';
       const bucketKey = isPro ? `pro:${proScopeId}` : `ip:${clientIp}`;
       const memKey = `${todayUtc}|${bucketKey}`;

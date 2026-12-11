@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activateLicense, verifyLicense, requestJSON } from '../../public/js/api.js';
+import { activateLicense, recoverProPass, verifyLicense, requestJSON } from '../../public/js/api.js';
 import { applyConfigDefaults, seedClipsForDuration } from '../../public/js/configuration.js';
 import { cleanBaseName, computeTargetBitrate, escapeHTML } from '../../public/js/processing.js';
 import { state } from '../../public/js/state.js';
@@ -13,7 +13,9 @@ test('license activation requires a valid, unexpired server response', async () 
   assert.deepEqual(await activateLicense('key', response(data)), data);
   for (const invalid of [{}, { ...data, expires_at: 1 }, { ...data, token: null }, { ...data, ok: false }]) {
     await assert.rejects(activateLicense('key', response(invalid)), /invalid license response/);
+    await assert.rejects(recoverProPass({ payment_id: 'pay_12345678' }, response(invalid)), /invalid recovery response/);
   }
+  assert.deepEqual(await recoverProPass({ payment_id: 'pay_12345678' }, response(data)), data);
 });
 
 test('license failures never return offline Pro access', async () => {

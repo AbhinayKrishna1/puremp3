@@ -150,8 +150,8 @@ export function hydrateStaticShell() {
   $('pro-perks-list').innerHTML = (proCfg.perks || []).map((perk) => `<li>${escapeHTML(perk)}</li>`).join('');
   syncProPricingUI();
 
-  $('pro-key-label').textContent = 'Already have a Pro Key? Enter to activate';
-  $('pro-key-input').placeholder = 'ASL1-... or PM3-...';
+  $('pro-key-label').textContent = 'Have a Pro Key or Payment ID?';
+  $('pro-key-input').placeholder = 'ASL1-... or pay_...';
 
   const adsMeta = $('adsense-account-meta');
   if (adsMeta && monetization.adsense && monetization.adsense.clientId) {
