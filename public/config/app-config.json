@@ -7,10 +7,10 @@
     "ogImage": "/images/og-cover.png",
     "indexNowKey": "a7c9e31f82b44d0695e2c1847b30f6d2",
     "tagline": "Simple, Private Online Song & Voice Editor",
-    "heroEyebrow": "100% Private on Your Device • Zero File Uploads",
-    "heroHeading": "Remove Voice or Music from Songs, Cut Audio & Convert to MP3",
-    "heroLead": "Remove the singer's voice from any song, remove background music to hear only the voice, convert WhatsApp voice notes & videos to MP3, cut song parts, and mix dance medleys—privately in your browser.",
-    "metaDescription": "Remove voice from a song (karaoke), remove music from audio (keep voice only), convert WhatsApp voice notes & videos to MP3, cut & join songs, and make quiet audio louder—free & private online.",
+    "heroEyebrow": "100% Private on Your Device • Zero Signup Needed",
+    "heroHeading": "Remove Voice or Music, Sing Over Songs, Boost Bass & Cut MP3",
+    "heroLead": "Remove the singer's voice for karaoke, record or add your own voice over music, boost heavy DJ & live concert bass, mix wedding Sangeet dance medleys, and convert WhatsApp voice notes or videos to MP3—fast and private in your browser.",
+    "metaDescription": "Remove vocals for karaoke, sing or add voice over music, boost DJ & live concert bass, mix Sangeet dance medleys, and convert WhatsApp or video to MP3.",
     "footerNote": "Simple, private browser tools for songs and voice recordings."
   },
   "monetization": {
@@ -360,7 +360,53 @@
       "dimT": 256,
       "compensate": 1.009,
       "chunkOverlap": 0.05
-    }
+    },
+    "bassConcertPresets": [
+      {
+        "id": "car",
+        "label": "Warm Car & Earphone Bass (+5 dB)",
+        "sub": "Clean deep warmth without muddying vocals",
+        "default": false
+      },
+      {
+        "id": "dj",
+        "label": "Heavy DJ & Stage Sub-Bass (+9 dB)",
+        "sub": "Punchy club & dhol bass with anti-crackle limiter",
+        "default": true
+      },
+      {
+        "id": "concert",
+        "label": "Live Concert Stadium Hall",
+        "sub": "Front-row live arena acoustics + concert sub-bass",
+        "default": false
+      },
+      {
+        "id": "surround8d",
+        "label": "8D Moving Concert Surround",
+        "sub": "360° headphone concert orbit + warm bass",
+        "default": false
+      }
+    ],
+    "voiceOverlayStyles": [
+      {
+        "id": "singer",
+        "label": "Studio Singer (Warm + Echo)",
+        "sub": "Smooth studio vocal reverb & clarity",
+        "default": true
+      },
+      {
+        "id": "speech",
+        "label": "Clear Speech / Announcement",
+        "sub": "Crisp dry voice for Sangeet intros & voiceovers",
+        "default": false
+      },
+      {
+        "id": "concert",
+        "label": "Live Stage Hall Vocal",
+        "sub": "Rich concert hall ambience for live covers",
+        "default": false
+      }
+    ]
   },
   "legalPages": [
     {
@@ -372,7 +418,7 @@
       "metaDescription": "Learn how Audio Slice Lab helps creators, dancers, singers, and students edit audio, mix Sangeet medleys, convert voice notes, and separate vocals privately online.",
       "paragraphs": [
         "Audio Slice Lab was created to solve a frustrating gap in online audio tools: simple tasks like converting a WhatsApp voice note to MP3, cutting two sections from a song, fixing a one-ear microphone recording, or combining dance tracks for a wedding Sangeet often forced people to install heavy desktop software or upload personal recordings into slow, ad-cluttered queues.",
-        "Our platform brings 13 focused, plain-English audio tools together inside a single fast browser workspace that works equally smoothly on iPhones, Android phones, Macs, and Windows PCs—with zero account registration required."
+        "Our platform brings 15 focused, plain-English audio tools together inside a single fast browser workspace that works equally smoothly on iPhones, Android phones, Macs, and Windows PCs—with zero account registration required."
       ],
       "sections": [
         {
@@ -385,7 +431,7 @@
         {
           "heading": "Privacy-First Hybrid Audio Architecture",
           "paragraphs": [
-            "Eleven of our thirteen tools—including Cut & Join Song Parts, Mix Songs for Dance, WhatsApp Voice to MP3, Video to MP3, Voice Recording to MP3, Make Audio File Smaller, Make Quiet Audio Louder, Remove Long Pauses, Fix One-Ear Sound, Change Song Speed & Reverb, and Repeat Song or Mantra—run 100% locally inside your device browser using Web Audio and WebAssembly.",
+            "Thirteen of our fifteen tools—including Cut & Join Song Parts, Sing or Add Voice Over Music, Bass Boost & Live Concert, Mix Songs for Dance, WhatsApp Voice to MP3, Video to MP3, Voice Recording to MP3, Make Audio File Smaller, Make Quiet Audio Louder, Remove Long Pauses, Fix One-Ear Sound, Change Song Speed & Reverb, and Repeat Song or Mantra—run 100% locally inside your device browser using Web Audio and WebAssembly.",
             "When you use those local tools, your personal voice notes, family videos, and recordings never leave your phone or computer. That also eliminates upload wait times on mobile connections, allowing a 200 MB phone video to turn into an MP3 in seconds.",
             "For our two neural AI stem separation tools—Remove Voice from Song (Karaoke) and Remove Music from Song (Voice Only)—short audio slices are processed ephemerally over encrypted HTTPS by our dedicated Studio AI neural model to deliver clean separation that ordinary browser filters cannot match, and are discarded from memory immediately as soon as your separated stems return."
           ]
@@ -970,6 +1016,180 @@
         "guideIds": [
           "karaoke-vocal-removal-guide",
           "fix-quiet-one-ear-recordings-guide"
+        ]
+      }
+    },
+    {
+      "id": "voiceover",
+      "slug": "/add-voice-over-music",
+      "category": "Cut & Mix",
+      "tone": "blue",
+      "icon": "mic",
+      "shortName": "Sing or Add Voice Over Music",
+      "badge": "Sing / Voiceover",
+      "popular": true,
+      "title": "Sing Over Karaoke or Add Voice Over Background Music Online",
+      "subtitle": "Record your singing or voiceover live with your mic—or upload a voice note—on top of any song or karaoke track with studio vocal echo.",
+      "metaDescription": "Sing over a karaoke track or add voice over background music online for free. Record live on phone or upload a voice memo, add studio singer reverb, and save MP3.",
+      "formats": "Record Live Mic or Mix MP3, M4A, OPUS, WAV",
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Online Cover Song & Voiceover Mixer",
+        "heading": "How to Sing Over a Karaoke Track or Add Voice Over Background Music",
+        "intro": "Removed the original singer’s voice from a song—or picked soft instrumental music—and want to record your own singing, rap, poem, or wedding Sangeet welcome announcement on top? Record straight from your phone or laptop microphone while listening to the music, or drop in an existing iPhone Voice Memo or WhatsApp voice note, balance both volumes, add warm studio vocal echo, and save one finished MP3 privately in your browser.",
+        "steps": [
+          {
+            "title": "Step 1: Select your karaoke or background music track",
+            "text": "Choose any instrumental MP3, WAV, M4A, or MP4 video—or tap the 1-click chain button right after using Remove Voice from Song."
+          },
+          {
+            "title": "Step 2: Record your voice live or upload a saved voice note",
+            "text": "Put on earphones and tap Record Voice with Mic to sing along with the music, or upload a Voice Memo (.m4a) or WhatsApp voice note (.opus)."
+          },
+          {
+            "title": "Step 3: Balance Voice %, Music %, and Studio Style, then export MP3",
+            "text": "Set Your Voice % and Music %, pick Studio Singer Echo or Clear Speech, preview a 10-second mix sample, and download your finished MP3."
+          }
+        ],
+        "sections": [
+          {
+            "kicker": "Singers & Cover Artists",
+            "heading": "Turning Dry Phone Mic Recordings into Warm Studio-Style Song Covers",
+            "paragraphs": [
+              "Raw phone microphones record completely dry sound inside bedrooms and living rooms, which often feels disconnected and harsh when placed directly on top of a lush studio karaoke instrumental. Studio Singer mode automatically filters out low-frequency mic handling rumble below 85 Hz, adds a gentle vocal clarity lift around 3.2 kHz so lyrics cut cleanly through guitars and keys, and blends smooth studio plate reverb so your voice sits naturally inside the music.",
+              "For the cleanest possible recording on a phone or laptop, plug in wired or Bluetooth earphones before tapping Record Voice with Mic. That way, the backing music plays privately in your ears while your microphone captures 100% pure, isolated singing with zero speaker bleed."
+            ]
+          },
+          {
+            "kicker": "Wedding Sangeet, Reels & Devotional Narration",
+            "heading": "Adding Announcements, Poetry, and Voiceovers at Any Timestamp",
+            "paragraphs": [
+              "Not every voice overlay starts at 0:00. When creating a grand bridal entry track, family Sangeet skit intro, podcast segment, or devotional shloka narration, you often want the instrumental music to play for 10 or 15 seconds before the speaking voice enters smoothly.",
+              "Simply enter your exact entry timestamp (such as 0:12) in Start Voice At, choose Clear Speech / Announcement for crisp radio-presenter clarity without echo, lower Background Music to 45%–65% so every spoken word is effortless to understand over hall speakers, and audition the transition with Hear 10s Mix Sample before exporting at up to 320 kbps."
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Why should I wear earphones when recording live singing over music?",
+            "a": "Wearing earphones lets you hear the karaoke music in time while keeping the music from leaking out of your phone speakers back into the microphone."
+          },
+          {
+            "q": "Can I sing in iPhone Voice Memos or WhatsApp first and combine it with music afterward?",
+            "a": "Yes! Tap Upload Voice File inside Step 2 to select any .m4a iPhone Voice Memo, .opus WhatsApp note, .wav, or .mp3 recording and line it up with your music."
+          },
+          {
+            "q": "How do I remove the original singer from a song first so I can sing my own cover?",
+            "a": "Open Remove Voice from Song (AI Karaoke) first, separate the music, and then tap Sing or Add Voice Over Music right on the finished result card—your karaoke track loads automatically with zero re-uploading."
+          },
+          {
+            "q": "What if my voice comes in after a 15-second instrumental intro?",
+            "a": "Type 0:15 into the Start Voice At box so the music plays solo for the first 15 seconds before your recorded voice enters."
+          },
+          {
+            "q": "Are my personal singing takes or family announcements uploaded to any server?",
+            "a": "Never. Microphone recording, vocal reverb, and MP3 mixing happen 100% locally inside your browser RAM and vanish as soon as you close the tab."
+          },
+          {
+            "q": "Which preset is best for spoken wedding announcements vs. singing?",
+            "a": "Pick Clear Speech / Announcement for crisp, echo-free narration, Studio Singer for polished song covers, or Live Stage Hall Vocal for a spacious concert feel."
+          }
+        ],
+        "guideIds": [
+          "karaoke-vocal-removal-guide",
+          "sangeet-dance-medley-guide"
+        ],
+        "relatedIds": [
+          "karaoke",
+          "bass",
+          "medley"
+        ]
+      }
+    },
+    {
+      "id": "bass",
+      "slug": "/bass-booster-concert-audio",
+      "category": "Fix & Enhance",
+      "tone": "amber",
+      "icon": "music",
+      "shortName": "Bass Boost & Live Concert",
+      "badge": "DJ Bass & Concert",
+      "popular": true,
+      "title": "Bass Booster & Live Concert Audio Maker Online Free",
+      "subtitle": "Add deep punchy DJ sub-bass, warm car stereo bass, front-row live stadium concert acoustics, or 8D headphone surround to any song.",
+      "metaDescription": "Boost song bass online or make any track sound like a live stadium concert or 8D surround experience—free, instant in your browser, with anti-crackle speaker protection.",
+      "formats": "MP3, WAV, M4A, FLAC, MP4, MOV",
+      "defaultClipsMode": "full",
+      "seoGuide": {
+        "kicker": "Studio Bass Booster & Live Concert Hall Engine",
+        "heading": "How to Add Heavy Sub-Bass or Make Any Song Sound Like a Live Concert",
+        "intro": "Older MP3s, phone rips, and flat streaming tracks often lack deep chest-thumping bass on car stereos, party speakers, and wedding Sangeet sound systems—and music fans love the goosebump feeling of hearing a favorite song echo across a massive live stadium arena. Choose from Warm Car Bass, Heavy DJ Sub-Bass, Live Concert Stadium Hall, or 8D Moving Surround right in your browser with zero speaker crackling.",
+        "steps": [
+          {
+            "title": "Choose your song, dance medley, or music video",
+            "text": "Select any MP3, WAV, FLAC, M4A, or MP4/MOV video directly from your phone or computer—no upload wait."
+          },
+          {
+            "title": "Pick Car Bass, Heavy DJ Sub-Bass, Live Concert, or 8D Surround",
+            "text": "Tap between the 4 studio presets and click Hear 10s Sample with headphones on to compare the bass punch and concert space."
+          },
+          {
+            "title": "Download a crisp, distortion-free 320 kbps MP3",
+            "text": "Built-in sub-sonic filtering and soft-peak limiting keep kick drums and dhol beats clean and powerful on every speaker."
+          }
+        ],
+        "sections": [
+          {
+            "kicker": "Clean Sub-Bass Engineering",
+            "heading": "Why Ordinary Bass Boosters Ruin Vocals—and How Clean Sub-Bass Works",
+            "paragraphs": [
+              "Cranking low frequencies blindly by +12 dB in basic apps floods the 200–350 Hz midrange into the singer’s voice and pushes kick drums past digital clipping, producing muddy, farting speaker distortion on earphones and car doors.",
+              "Audio Slice Lab shapes bass like a mastering rack: first, a 28 Hz sub-sonic high-pass filter strips invisible rumble that wastes amplifier power; next, a smooth musical low-shelf boosts true chest punch around 86–92 Hz while dipping muddy boxiness near 275 Hz so vocals and snares stay razor-sharp; finally, a soft-knee analog-style limiter catches loud peaks cleanly before encoding."
+            ]
+          },
+          {
+            "kicker": "Headphone Goosebumps",
+            "heading": "Live Concert Stadium Hall vs. 8D Moving Surround Mode",
+            "paragraphs": [
+              "Live Concert Stadium Hall pairs +6.5 dB of front-row PA sub-bass with stereo stage widening, a natural 32-millisecond arena pre-delay, and a 2.3-second warm stadium reflection tail—recreating the exact acoustic sensation of standing inside an open-air concert venue with thousands of fans.",
+              "8D Moving Concert Surround adds a smooth, equal-power 360-degree spatial orbit every eight seconds so, when listened to on wired earphones or AirPods, the live band gently travels around your head from left to right without volume dropouts."
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "q": "Will Heavy DJ & Stage Sub-Bass (+9 dB) make my speakers crackle or buzz?",
+            "a": "No. Automatic headroom balancing and soft-peak limiting prevent harsh digital clipping even on heavy 808 hip-hop, EDM, and Bollywood dhol tracks."
+          },
+          {
+            "q": "Which preset is best for a Wedding Sangeet dance medley on hall speakers?",
+            "a": "Pick Warm Car & Earphone Bass (+5 dB) or Heavy DJ & Stage Sub-Bass (+9 dB) without reverb so the beats stay tight for dancers on big venue PA speakers—and save at 320 kbps."
+          },
+          {
+            "q": "Do I need headphones to hear Live Concert and 8D Surround properly?",
+            "a": "Live Concert sounds fuller on both speakers and headphones, while 8D Moving Surround is specially designed for stereo headphones or earbuds so you feel the 360-degree movement."
+          },
+          {
+            "q": "Can I preview the bass and concert effect before converting the whole song?",
+            "a": "Yes! Load your song and tap Hear 10s Sample right inside the preset box to compare all four modes in seconds."
+          },
+          {
+            "q": "Does this run fast on phones without freezing?",
+            "a": "Yes. Processing runs on your phone’s native hardware Web Audio engine, finishing a 4-minute song in under a second before saving MP3."
+          },
+          {
+            "q": "Can I combine Slowed + Reverb with Bass Boost?",
+            "a": "Yes! Run Change Song Speed & Reverb first, then tap Bass Boost & Live Concert on the result bar to chain both effects with zero re-uploading."
+          }
+        ],
+        "guideIds": [
+          "sangeet-dance-medley-guide",
+          "cut-songs-ringtones-meditation-loops-guide"
+        ],
+        "relatedIds": [
+          "medley",
+          "speed",
+          "voiceover"
         ]
       }
     },
@@ -1681,7 +1901,8 @@
         "medley",
         "cutter",
         "karaoke",
-        "speed"
+        "speed",
+        "bass"
       ],
       "sections": [
         {
@@ -1736,6 +1957,7 @@
       "subtitle": "Understand why Studio AI neural separation sounds worlds cleaner than classic karaoke filters, plus how singers use 15% guide-vocal mixes and acapella stems.",
       "metaDescription": "Learn how AI vocal removal creates studio-quality karaoke instrumentals and isolated acapella vocals while preserving full drums, bass, and stereo warmth.",
       "relatedToolIds": [
+        "voiceover",
         "karaoke",
         "vocals",
         "speed",

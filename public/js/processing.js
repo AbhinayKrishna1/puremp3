@@ -35,6 +35,14 @@ export function updateInspectorSummary() {
     } else {
       cta.textContent = `Merge ${state.medleySongs.length} Songs into Medley MP3 →`;
     }
+  } else if (tool.id === 'voiceover') {
+    if (!state.decodedBuffer) {
+      cta.textContent = '+ Step 1: Select Background Music →';
+    } else if (!state.overlayVoiceBuffer) {
+      cta.textContent = '+ Step 2: Record or Upload Your Voice →';
+    } else {
+      cta.textContent = `Mix Voice + Music & Export MP3 (${state.bitrate}k) →`;
+    }
   } else if (state.files.length > 1) {
     cta.textContent = `Batch Convert ${state.files.length} Files to ZIP →`;
   } else if (state.trimMode === 'clips' && state.clips.length > 1 && state.multiClipOutput === 'merge') {
@@ -82,6 +90,19 @@ export async function applyActiveToolDSP(buffer, onDspProgress = null) {
     return await global.PureAudioEngine.applySpeedAndReverb(buffer, state.playbackRate, state.reverbAmount);
   }
   if (id === 'looper') return await global.PureAudioEngine.loopAudioBuffer(buffer, state.loopCount);
+  if (id === 'bass') return await global.PureAudioEngine.applyBassAndConcert(buffer, state.bassConcertPreset);
+  if (id === 'voiceover') {
+    if (!state.overlayVoiceBuffer) {
+      throw new Error('Step 2: Record your voice with the microphone button or select a voice recording file first.');
+    }
+    const startSec = global.PureAudioEngine.parseTimestamp(state.overlayStartSec, 0);
+    return await global.PureAudioEngine.mixVoiceOverMusic(buffer, state.overlayVoiceBuffer, {
+      voicePct: state.overlayVoicePct,
+      musicPct: state.overlayMusicPct,
+      vocalStyle: state.overlayVocalStyle,
+      startOffsetSec: startSec,
+    });
+  }
   if (id === 'karaoke' || id === 'vocals') {
     let stems =
       state.cachedStems && state.cachedStems.sourceBuffer === buffer ? state.cachedStems : null;
@@ -176,6 +197,19 @@ export async function runProcessingPipeline() {
       });
       trackConversionStat('medley');
       return;
+    }
+
+    if (state.activeTool.id === 'voiceover') {
+      if (!state.files.length || !state.decodedBuffer) {
+        const mInp = $('vo-music-file-input');
+        if (mInp && typeof mInp.click === 'function') mInp.click();
+        return;
+      }
+      if (!state.overlayVoiceBuffer) {
+        const recEl = $('vo-mic-record-btn');
+        if (recEl && typeof recEl.focus === 'function') recEl.focus();
+        throw new Error('Step 2: Tap "Record Live with Mic" or "Upload Saved Voice" to add your voice first.');
+      }
     }
 
     if (!state.files.length || !state.decodedBuffer) {
@@ -373,18 +407,20 @@ export async function runProcessingPipeline() {
 }
 
 const NEXT_TOOL_SUGGESTIONS = {
-  karaoke: ['cutter', 'medley', 'speed'],
-  vocals: ['cutter', 'booster', 'silence'],
-  cutter: ['medley', 'karaoke', 'looper'],
-  medley: ['booster', 'compress', 'cutter'],
-  opus: ['booster', 'cutter', 'silence'],
-  mp4: ['cutter', 'karaoke', 'compress'],
-  m4a: ['booster', 'silence', 'compress'],
+  karaoke: ['voiceover', 'bass', 'medley'],
+  vocals: ['voiceover', 'booster', 'cutter'],
+  cutter: ['medley', 'bass', 'looper'],
+  medley: ['bass', 'booster', 'compress'],
+  bass: ['medley', 'cutter', 'speed'],
+  voiceover: ['bass', 'cutter', 'compress'],
+  opus: ['voiceover', 'booster', 'cutter'],
+  mp4: ['cutter', 'karaoke', 'bass'],
+  m4a: ['voiceover', 'booster', 'compress'],
   silence: ['booster', 'speed', 'compress'],
   booster: ['cutter', 'silence', 'compress'],
   mono: ['booster', 'cutter', 'silence'],
-  speed: ['cutter', 'medley', 'looper'],
-  looper: ['medley', 'speed', 'compress'],
+  speed: ['bass', 'medley', 'looper'],
+  looper: ['bass', 'medley', 'compress'],
 };
 
 export function presentFinalResult({
@@ -476,5 +512,12 @@ export function presentFinalResult({
     );
   } else {
     sepBox.classList.add('hidden');
+  }
+
+  const resCard = $('result-panel');
+  if (resCard && typeof resCard.scrollIntoView === 'function') {
+    requestAnimationFrame(() => {
+      resCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   }
 }

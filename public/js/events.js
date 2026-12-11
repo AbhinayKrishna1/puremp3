@@ -217,6 +217,8 @@ export function bindEvents() {
     state.files = [];
     state.decodedBuffer = null;
     state.cachedStems = null;
+    state.overlayVoiceBuffer = null;
+    state.overlayVoiceName = '';
     state.mainDownloadBlob = null;
     state.mainDownloadFilename = '';
     state.lastOutputBuffer = null;
@@ -269,6 +271,21 @@ export function bindEvents() {
           end: global.PureAudioEngine.formatDuration(outBuf.duration),
         });
         renderMedleyList();
+        updateInspectorSummary();
+        return;
+      }
+
+      const fromId = state.activeTool && state.activeTool.id;
+      if (targetToolId === 'voiceover' && (fromId === 'vocals' || fromId === 'opus' || fromId === 'm4a')) {
+        state.overlayVoiceBuffer = outBuf;
+        state.overlayVoiceName = safeName;
+        state.files = [];
+        state.decodedBuffer = null;
+        state.cachedStems = null;
+        openTool('voiceover');
+        $('loaded-file-panel').classList.add('hidden');
+        $('dropzone').classList.remove('hidden');
+        renderToolSpecificControls();
         updateInspectorSummary();
         return;
       }

@@ -109,17 +109,18 @@ export function hydrateStaticShell() {
   $('hero-eyebrow').innerHTML = `${renderIcon('shield', 'ui-icon-sm')} <span>${escapeHTML(brand.heroEyebrow || '')}</span>`;
   $('hero-heading').textContent = brand.heroHeading || '';
   $('hero-lead').textContent = brand.heroLead || '';
+  mountAmbientSmokeStage();
   mountHeroSpectrumModule();
   $('breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
   if ($('page-breadcrumb-home')) {
     $('page-breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
   }
 
-  // Upgrade Dropzone Icon & Badges cleanly without emojis
+  // Upgrade Dropzone Icon & Badges cleanly without emojis or jargon
   const dzIcon = document.querySelector('#dropzone .dropzone-icon');
   if (dzIcon) dzIcon.innerHTML = renderIcon('upload', 'ui-icon');
   document.querySelectorAll('#dropzone .tool-card-badge:not(.interactive)').forEach((el, idx) => {
-    el.textContent = idx === 0 ? 'Zero Server Upload' : 'Instant Local DSP';
+    el.textContent = idx === 0 ? 'Private & Secure' : 'Fast Browser Speed';
   });
   const trimHeading = document.querySelector('#trim-section .text-md.font-bold');
   if (trimHeading) trimHeading.textContent = 'Audio Range Selection';
@@ -190,6 +191,170 @@ export function hydrateStaticShell() {
   initSiteHoverSystem();
 }
 
+function mountAmbientSmokeStage() {
+  if (document.querySelector('.ambient-smoke-stage')) return;
+  const stage = document.createElement('div');
+  stage.className = 'ambient-smoke-stage';
+  stage.setAttribute('aria-hidden', 'true');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'ambient-smoke-canvas';
+  stage.appendChild(canvas);
+  document.body.insertBefore(stage, document.body.firstChild);
+
+  if (typeof canvas.getContext !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const reducedMotion =
+    global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Low-res internal buffer (~420x260 max) gives natural silky volumetric smoke blur at <0.15ms/frame
+  const plumes = [
+    { yBase: 0.18, amp: 0.09, freq: 1.3, speed: 0.42, phase: 0.0, thick: 46, role: 'sky', alpha: 0.16 },
+    { yBase: 0.34, amp: 0.11, freq: 1.7, speed: -0.34, phase: 2.1, thick: 54, role: 'teal', alpha: 0.13 },
+    { yBase: 0.62, amp: 0.1, freq: 1.4, speed: 0.31, phase: 4.2, thick: 50, role: 'sky', alpha: 0.12 },
+    { yBase: 0.8, amp: 0.08, freq: 1.9, speed: -0.38, phase: 1.1, thick: 44, role: 'amber', alpha: 0.11 },
+  ];
+
+  // Deterministic gentle rising stage-haze motes
+  const motes = Array.from({ length: 22 }, (_, i) => ({
+    x: ((i * 37 + 13) % 97) / 97,
+    y: ((i * 53 + 29) % 89) / 89,
+    r: 1.4 + (i % 4) * 0.85,
+    vy: 0.018 + (i % 5) * 0.006,
+    swayAmp: 0.018 + (i % 3) * 0.009,
+    swayFreq: 0.6 + (i % 4) * 0.28,
+    phase: i * 1.7,
+    role: i % 3 === 0 ? 'sky' : i % 3 === 1 ? 'teal' : 'amber',
+  }));
+
+  const getPalette = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return isDark
+      ? {
+          sky: [56, 189, 248],
+          teal: [45, 212, 191],
+          amber: [251, 191, 36],
+          boost: 1.0,
+        }
+      : {
+          sky: [2, 132, 199],
+          teal: [13, 148, 136],
+          amber: [217, 119, 6],
+          boost: 0.72,
+        };
+  };
+
+  let lastDrawMs = 0;
+  let rafId = null;
+
+  const renderSmokeFrame = (tSec) => {
+    const vw = Math.max(320, global.innerWidth || 1280);
+    const vh = Math.max(320, global.innerHeight || 800);
+    // Intentionally compact resolution so GPU upscaling produces smooth, organic smokey softness
+    const cw = Math.min(440, Math.max(240, Math.round(vw * 0.3)));
+    const ch = Math.min(280, Math.max(160, Math.round(vh * 0.3)));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    ctx.clearRect(0, 0, cw, ch);
+    const pal = getPalette();
+
+    // 1. Flowing, curling smokey vapor ribbons across the background
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const segs = 28;
+
+    for (const p of plumes) {
+      const rgb = pal[p.role];
+      const baseAlpha = p.alpha * pal.boost;
+
+      for (let pass = 0; pass < 2; pass++) {
+        const widthScale = pass === 0 ? 1.0 : 0.42;
+        const passAlpha = pass === 0 ? baseAlpha * 0.65 : baseAlpha;
+        const grad = ctx.createLinearGradient(0, 0, cw, 0);
+        grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+        grad.addColorStop(0.22, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
+        grad.addColorStop(0.55, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha * 1.2})`);
+        grad.addColorStop(0.82, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
+        grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const x = u * cw;
+          const curl1 = Math.sin(u * Math.PI * 2 * p.freq + tSec * p.speed + p.phase);
+          const curl2 = 0.5 * Math.cos(u * Math.PI * 2 * (p.freq * 1.6) - tSec * (p.speed * 0.8) + p.phase);
+          const y = (p.yBase + (curl1 + curl2) * p.amp * 0.72) * ch;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = p.thick * widthScale * (ch / 240);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Gently rising & swaying smokey stage-light wisps / motes
+    for (const m of motes) {
+      const rgb = pal[m.role];
+      const yNorm = (((m.y - tSec * m.vy) % 1) + 1) % 1;
+      const xNorm = m.x + Math.sin(tSec * m.swayFreq + m.phase) * m.swayAmp;
+      const edgeFade = Math.sin(Math.PI * yNorm);
+      const pulse = 0.65 + 0.35 * Math.sin(tSec * 1.4 + m.phase);
+      const alpha = edgeFade * pulse * 0.48 * pal.boost;
+      if (alpha <= 0.02) continue;
+
+      const px = xNorm * cw;
+      const py = yNorm * ch;
+      const glowR = m.r * 3.8;
+      const radGrad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+      radGrad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.75, alpha * 1.45)})`);
+      radGrad.addColorStop(0.4, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha * 0.45})`);
+      radGrad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+      ctx.fillStyle = radGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const loop = (nowMs) => {
+    rafId = null;
+    if (document.hidden) return;
+    // Cap at ~30fps for silky atmospheric smoke with near-zero mobile battery use
+    if (nowMs - lastDrawMs >= 32) {
+      lastDrawMs = nowMs;
+      renderSmokeFrame(nowMs * 0.001);
+    }
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+
+  const startOrWake = () => {
+    if (reducedMotion) {
+      renderSmokeFrame(2.5);
+      return;
+    }
+    if (rafId === null && !document.hidden) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+
+  document.addEventListener('visibilitychange', startOrWake);
+  if (global.MutationObserver) {
+    const mo = new global.MutationObserver(() => {
+      if (reducedMotion) renderSmokeFrame(2.5);
+      else startOrWake();
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  startOrWake();
+}
+
 function mountHeroSpectrumModule() {
   const hero = document.querySelector('.home-hero');
   if (!hero || hero.querySelector('.hero-dsp-module')) return;
@@ -205,37 +370,177 @@ function mountHeroSpectrumModule() {
   dsp.className = 'hero-dsp-module';
   dsp.setAttribute('aria-hidden', 'true');
 
-  const durations = [1.4, 1.9, 1.25, 2.1, 1.55, 1.3, 1.85, 1.15, 2.0, 1.45, 1.7, 1.35, 1.95, 1.5, 1.2, 1.75, 1.6, 1.4, 2.05, 1.3];
-  const barsWrap = document.createElement('div');
-  barsWrap.className = 'dsp-bars-row';
-  durations.forEach((dur, idx) => {
-    const bar = document.createElement('span');
-    bar.className = 'dsp-bar';
-    bar.style.setProperty('--eq-dur', `${dur}s`);
-    bar.style.setProperty('--eq-delay', `${(idx * -0.13).toFixed(2)}s`);
-    barsWrap.appendChild(bar);
-  });
-
   dsp.innerHTML = `
     <div class="dsp-module-header">
-      <span>WebAudio Engine</span>
-      <span class="dsp-live-badge"><span class="status-dot"></span> Active</span>
+      <span>Studio Audio Suite</span>
+      <span class="dsp-live-badge"><span class="status-dot"></span> ${state.tools.length} Tools Live</span>
+    </div>
+    <div class="dsp-wave-stage">
+      <canvas class="dsp-wave-canvas"></canvas>
+    </div>
+    <div class="dsp-specs-row">
+      <span>AI Karaoke</span>
+      <span>•</span>
+      <span>Sing &amp; Mix</span>
+      <span>•</span>
+      <span>DJ Bass</span>
+      <span>•</span>
+      <span>320k MP3</span>
     </div>
   `;
-  dsp.appendChild(barsWrap);
-
-  const specs = document.createElement('div');
-  specs.className = 'dsp-specs-row';
-  specs.innerHTML = `
-    <span>32-Bit Float</span>
-    <span>•</span>
-    <span>CBR 320k</span>
-    <span>•</span>
-    <span>0 KB Cloud</span>
-  `;
-  dsp.appendChild(specs);
 
   hero.appendChild(dsp);
+
+  const canvas = dsp.querySelector('.dsp-wave-canvas');
+  if (!canvas || typeof canvas.getContext !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const ribbons = [
+    { speed: 1.55, cycles: 2.35, amp: 0.68, phase: 0.0, strokeAlpha: 0.92, fillAlpha: 0.16, role: 'sky' },
+    { speed: -1.15, cycles: 1.75, amp: 0.52, phase: 1.9, strokeAlpha: 0.82, fillAlpha: 0.13, role: 'teal' },
+    { speed: 0.85, cycles: 3.15, amp: 0.38, phase: 3.7, strokeAlpha: 0.72, fillAlpha: 0.1, role: 'amber' },
+  ];
+
+  let rafId = null;
+  let inViewport = true;
+  const reducedMotion =
+    global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const getPalette = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return isDark
+      ? {
+          sky: [56, 189, 248],
+          teal: [52, 211, 153],
+          amber: [251, 191, 36],
+          line: 'rgba(255, 255, 255, 0.07)',
+        }
+      : {
+          sky: [2, 132, 199],
+          teal: [5, 150, 105],
+          amber: [217, 119, 6],
+          line: 'rgba(15, 23, 42, 0.07)',
+        };
+  };
+
+  const drawFrame = (tSec) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dpr = Math.min(2, global.devicePixelRatio || 1);
+    const w = rect.width;
+    const h = rect.height;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const midY = h * 0.5;
+    const pal = getPalette();
+
+    // Center studio zero-crossing guide line
+    ctx.beginPath();
+    ctx.strokeStyle = pal.line;
+    ctx.lineWidth = 1;
+    ctx.moveTo(0, midY);
+    ctx.lineTo(w, midY);
+    ctx.stroke();
+
+    const steps = Math.max(48, Math.min(110, Math.round(w / 3)));
+    for (const r of ribbons) {
+      const rgb = pal[r.role];
+      const breathe = 0.78 + 0.22 * Math.sin(tSec * 1.1 + r.phase);
+      const maxAmp = h * 0.42 * r.amp * breathe;
+
+      // Glowing soft fill toward center axis
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * w;
+        // Taper envelope smoothly at both edges so ribbons emerge from zero cleanly
+        const env = Math.pow(Math.sin(Math.PI * u), 1.35);
+        const w1 = Math.sin(u * Math.PI * 2 * r.cycles + tSec * r.speed + r.phase);
+        const w2 = 0.35 * Math.sin(u * Math.PI * 2 * (r.cycles * 1.9) - tSec * (r.speed * 0.7) + r.phase);
+        const y = midY + (w1 + w2) * 0.74 * maxAmp * env;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, midY);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, midY - maxAmp, 0, midY + maxAmp);
+      grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.fillAlpha})`);
+      grad.addColorStop(0.5, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.02)`);
+      grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.fillAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Crisp harmonic crest stroke
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * w;
+        const env = Math.pow(Math.sin(Math.PI * u), 1.35);
+        const w1 = Math.sin(u * Math.PI * 2 * r.cycles + tSec * r.speed + r.phase);
+        const w2 = 0.35 * Math.sin(u * Math.PI * 2 * (r.cycles * 1.9) - tSec * (r.speed * 0.7) + r.phase);
+        const y = midY + (w1 + w2) * 0.74 * maxAmp * env;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.strokeAlpha})`;
+      ctx.lineWidth = 1.65;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+  };
+
+  const shouldAnimate = () =>
+    !reducedMotion && inViewport && !document.hidden && state.view === 'home';
+
+  const tick = (nowMs) => {
+    rafId = null;
+    drawFrame(nowMs * 0.001);
+    if (shouldAnimate()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  const ensureLoop = () => {
+    if (reducedMotion) {
+      drawFrame(1.4);
+      return;
+    }
+    if (rafId === null && shouldAnimate()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  if (global.IntersectionObserver) {
+    const io = new global.IntersectionObserver((entries) => {
+      inViewport = Boolean(entries[0] && entries[0].isIntersecting);
+      ensureLoop();
+    });
+    io.observe(dsp);
+  }
+  document.addEventListener('visibilitychange', ensureLoop);
+  if (global.MutationObserver) {
+    const mo = new global.MutationObserver(() => {
+      if (reducedMotion) drawFrame(1.4);
+      else ensureLoop();
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+  }
+
+  requestAnimationFrame((t) => {
+    drawFrame(t * 0.001);
+    ensureLoop();
+  });
 }
 
 let shortcutBound = false;
