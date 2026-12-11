@@ -41,6 +41,12 @@ export function applyConfigDefaults(cfg) {
     state.loopCount = ad.loopPresets[Math.min(1, ad.loopPresets.length - 1)];
   }
 
+  const defBass = (ad.bassConcertPresets || []).find((x) => x.default) || (ad.bassConcertPresets || [])[0];
+  if (defBass) state.bassConcertPreset = defBass.id;
+
+  const defVoStyle = (ad.voiceOverlayStyles || []).find((x) => x.default) || (ad.voiceOverlayStyles || [])[0];
+  if (defVoStyle) state.overlayVocalStyle = defVoStyle.id;
+
   const defKaraoke = (ad.vocalRemovePresets || []).find((x) => x.default) || (ad.vocalRemovePresets || [])[0];
   if (defKaraoke) state.vocalRemoveMode = defKaraoke.mode;
 

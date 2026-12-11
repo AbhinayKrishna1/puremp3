@@ -620,6 +620,356 @@
     return await mergeAudioBuffers(Array.from({ length: count }, () => buffer), 0.08, false);
   }
 
+  function softLimitInPlace(audioBuffer, ceiling = 0.95) {
+    const knee = 0.72;
+    const span = Math.max(0.05, ceiling - knee);
+    for (let c = 0; c < audioBuffer.numberOfChannels; c++) {
+      const d = audioBuffer.getChannelData(c);
+      for (let i = 0; i < d.length; i++) {
+        const x = d[i];
+        const ax = Math.abs(x);
+        if (ax > knee) {
+          d[i] = (x < 0 ? -1 : 1) * (knee + span * Math.tanh((ax - knee) / span));
+        }
+      }
+    }
+    return audioBuffer;
+  }
+
+  function runBiquadChannel(samples, b0, b1, b2, a1, a2) {
+    const out = new Float32Array(samples.length);
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const x0 = samples[i];
+      const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = x0;
+      y2 = y1;
+      y1 = y0;
+      out[i] = y0;
+    }
+    return out;
+  }
+
+  function computeLowShelfCoeffs(sr, freqHz, gainDb) {
+    const A = Math.pow(10, gainDb / 40);
+    const w0 = (2 * Math.PI * freqHz) / sr;
+    const cosw = Math.cos(w0);
+    const sinw = Math.sin(w0);
+    const alpha = (sinw / 2) * Math.sqrt(2);
+    const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+    const a0 = A + 1 + (A - 1) * cosw + twoSqrtAAlpha;
+    return {
+      b0: (A * (A + 1 - (A - 1) * cosw + twoSqrtAAlpha)) / a0,
+      b1: (2 * A * (A - 1 - (A + 1) * cosw)) / a0,
+      b2: (A * (A + 1 - (A - 1) * cosw - twoSqrtAAlpha)) / a0,
+      a1: (-2 * (A - 1 + (A + 1) * cosw)) / a0,
+      a2: (A + 1 + (A - 1) * cosw - twoSqrtAAlpha) / a0,
+    };
+  }
+
+  /**
+   * Studio Bass Boost, Live Concert Stadium Hall & 8D Surround Engine.
+   * Uses native C++ OfflineAudioContext on phones/desktops (<0.4s, zero UI blocking)
+   * with a deterministic DSP fallback when OfflineAudioContext is absent (Node unit tests).
+   */
+  async function applyBassAndConcert(buffer, preset = 'dj') {
+    const presets = {
+      car: { bassDb: 5.5, bassHz: 92, mudCutDb: -1.2, reverbWet: 0, width: 1.05, pan8d: false },
+      dj: { bassDb: 9.0, bassHz: 86, mudCutDb: -1.8, reverbWet: 0, width: 1.12, pan8d: false },
+      concert: { bassDb: 6.5, bassHz: 88, mudCutDb: -1.4, reverbWet: 0.44, width: 1.32, pan8d: false },
+      surround8d: { bassDb: 5.5, bassHz: 88, mudCutDb: -1.0, reverbWet: 0.34, width: 1.2, pan8d: true },
+    };
+    const cfg = presets[preset] || presets.dj;
+    const sr = buffer.sampleRate || getHardwareSampleRate();
+    const tailSec = cfg.reverbWet > 0 ? 1.85 : 0;
+    const outLen = Math.max(1, buffer.length + Math.round(tailSec * sr));
+    const OfflineCtx = global.OfflineAudioContext || global.webkitOfflineAudioContext;
+
+    let rendered;
+    if (OfflineCtx) {
+      const offline = new OfflineCtx(2, outLen, sr);
+      const src = offline.createBufferSource();
+      src.buffer = buffer;
+
+      const subHp = offline.createBiquadFilter();
+      subHp.type = 'highpass';
+      subHp.frequency.value = 28;
+      subHp.Q.value = 0.707;
+
+      const lowShelf = offline.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.value = cfg.bassHz;
+      lowShelf.gain.value = cfg.bassDb;
+
+      const mudCut = offline.createBiquadFilter();
+      mudCut.type = 'peaking';
+      mudCut.frequency.value = 275;
+      mudCut.Q.value = 1.1;
+      mudCut.gain.value = cfg.mudCutDb;
+
+      const trimGain = offline.createGain();
+      trimGain.gain.value = cfg.bassDb >= 8 ? 0.72 : 0.82;
+
+      src.connect(subHp);
+      subHp.connect(lowShelf);
+      lowShelf.connect(mudCut);
+      mudCut.connect(trimGain);
+
+      if (cfg.reverbWet > 0) {
+        const dryGain = offline.createGain();
+        const wetGain = offline.createGain();
+        const preDelay = offline.createDelay(0.1);
+        const revHp = offline.createBiquadFilter();
+        const revLp = offline.createBiquadFilter();
+
+        dryGain.gain.value = 1 - cfg.reverbWet * 0.25;
+        wetGain.gain.value = cfg.reverbWet * 0.52;
+        preDelay.delayTime.value = 0.032;
+        revHp.type = 'highpass';
+        revHp.frequency.value = 160;
+        revLp.type = 'lowpass';
+        revLp.frequency.value = 4200;
+
+        const irLen = Math.floor(sr * 2.3);
+        const irBuf = offline.createBuffer(2, irLen, sr);
+        for (let c = 0; c < 2; c++) {
+          const irData = irBuf.getChannelData(c);
+          let seed = c === 0 ? 1234567 : 7654321;
+          for (let i = 0; i < irLen; i++) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            const white = (seed / 2147483648) - 1;
+            const attack = i < sr * 0.012 ? i / (sr * 0.012) : 1;
+            const env = Math.pow(1 - i / irLen, 2.55) * attack;
+            irData[i] = white * env;
+          }
+        }
+        const conv = offline.createConvolver();
+        conv.buffer = irBuf;
+
+        trimGain.connect(dryGain);
+        dryGain.connect(offline.destination);
+
+        trimGain.connect(preDelay);
+        preDelay.connect(revHp);
+        revHp.connect(revLp);
+        revLp.connect(conv);
+        conv.connect(wetGain);
+        wetGain.connect(offline.destination);
+      } else {
+        trimGain.connect(offline.destination);
+      }
+
+      src.start(0);
+      rendered = await offline.startRendering();
+    } else {
+      // Deterministic Float32 DSP path (used when OfflineAudioContext is unavailable)
+      rendered = createBuffer(2, outLen, sr);
+      const inL = buffer.getChannelData(0);
+      const inR = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : inL;
+      const paddedL = new Float32Array(outLen);
+      const paddedR = new Float32Array(outLen);
+      paddedL.set(inL);
+      paddedR.set(inR);
+
+      const shelf = computeLowShelfCoeffs(sr, cfg.bassHz, cfg.bassDb);
+      const eqL = runBiquadChannel(paddedL, shelf.b0, shelf.b1, shelf.b2, shelf.a1, shelf.a2);
+      const eqR = runBiquadChannel(paddedR, shelf.b0, shelf.b1, shelf.b2, shelf.a1, shelf.a2);
+      const atten = cfg.bassDb >= 8 ? 0.72 : 0.82;
+      const outL = rendered.getChannelData(0);
+      const outR = rendered.getChannelData(1);
+
+      if (cfg.reverbWet > 0) {
+        const taps = [Math.round(sr * 0.033), Math.round(sr * 0.071), Math.round(sr * 0.119), Math.round(sr * 0.187)];
+        const gains = [0.34, 0.25, 0.18, 0.12];
+        for (let i = 0; i < outLen; i++) {
+          let revL = 0;
+          let revR = 0;
+          for (let t = 0; t < taps.length; t++) {
+            const idxL = i - taps[t];
+            const idxR = i - taps[(t + 1) % taps.length];
+            if (idxL >= 0) revL += eqR[idxL] * gains[t];
+            if (idxR >= 0) revR += eqL[idxR] * gains[t];
+          }
+          outL[i] = (eqL[i] * (1 - cfg.reverbWet * 0.25) + revL * cfg.reverbWet) * atten;
+          outR[i] = (eqR[i] * (1 - cfg.reverbWet * 0.25) + revR * cfg.reverbWet) * atten;
+        }
+      } else {
+        for (let i = 0; i < outLen; i++) {
+          outL[i] = eqL[i] * atten;
+          outR[i] = eqR[i] * atten;
+        }
+      }
+    }
+
+    // Apply stereo stage widening or smooth 8D circular surround orbit
+    const chL = rendered.getChannelData(0);
+    const chR = rendered.getChannelData(1);
+    if (cfg.pan8d) {
+      const orbitHz = 0.125; // 8-second smooth 360-degree headphone orbit
+      const twoPiF = (2 * Math.PI * orbitHz) / sr;
+      for (let i = 0; i < rendered.length; i++) {
+        const l = chL[i];
+        const r = chR[i];
+        const mono = (l + r) * 0.5;
+        const side = (l - r) * 0.35;
+        const pan = Math.sin(twoPiF * i); // -1 (left) to +1 (right)
+        const angle = ((pan + 1) * 0.5) * (Math.PI * 0.5);
+        chL[i] = mono * Math.cos(angle) * 1.22 + side;
+        chR[i] = mono * Math.sin(angle) * 1.22 - side;
+      }
+    } else if (cfg.width > 1.01) {
+      const w = cfg.width;
+      for (let i = 0; i < rendered.length; i++) {
+        const mid = (chL[i] + chR[i]) * 0.5;
+        const side = (chL[i] - chR[i]) * 0.5 * w;
+        chL[i] = mid + side;
+        chR[i] = mid - side;
+      }
+    }
+
+    return softLimitInPlace(rendered, 0.95);
+  }
+
+  /**
+   * Mixes a singing or spoken voice recording over a background music / karaoke track
+   * with studio vocal high-pass clarity, optional vocal hall reverb, and start-time offset.
+   */
+  async function mixVoiceOverMusic(musicBuffer, voiceBuffer, options = {}) {
+    if (!musicBuffer) throw new Error('Please select a background song or karaoke track first.');
+    if (!voiceBuffer) throw new Error('Please record your voice or select a voice audio file first.');
+
+    const voicePct = Number.isFinite(Number(options.voicePct)) ? Number(options.voicePct) : 120;
+    const musicPct = Number.isFinite(Number(options.musicPct)) ? Number(options.musicPct) : 75;
+    const startOffsetSec = Math.max(0, Number(options.startOffsetSec) || 0);
+    const style = options.vocalStyle || 'singer'; // 'singer' | 'speech' | 'concert'
+    const reverbWet = style === 'concert' ? 0.38 : style === 'singer' ? 0.22 : 0;
+
+    const sr = musicBuffer.sampleRate || voiceBuffer.sampleRate || getHardwareSampleRate();
+    const tailSec = reverbWet > 0 ? 1.2 : 0.05;
+    const totalDur = Math.max(musicBuffer.duration, startOffsetSec + voiceBuffer.duration + tailSec);
+    const outLen = Math.max(1, Math.ceil(totalDur * sr));
+    const OfflineCtx = global.OfflineAudioContext || global.webkitOfflineAudioContext;
+
+    if (OfflineCtx) {
+      const offline = new OfflineCtx(2, outLen, sr);
+
+      const mSrc = offline.createBufferSource();
+      mSrc.buffer = musicBuffer;
+      const mGain = offline.createGain();
+      mGain.gain.value = Math.max(0, Math.min(2.0, musicPct / 100));
+      mSrc.connect(mGain);
+      mGain.connect(offline.destination);
+
+      // Convert single-channel phone mic recordings cleanly to centered stereo
+      let preparedVoice = voiceBuffer;
+      if (voiceBuffer.numberOfChannels === 1) {
+        const stereoV = offline.createBuffer(2, voiceBuffer.length, voiceBuffer.sampleRate);
+        const monoData = voiceBuffer.getChannelData(0);
+        stereoV.getChannelData(0).set(monoData);
+        stereoV.getChannelData(1).set(monoData);
+        preparedVoice = stereoV;
+      }
+
+      const vSrc = offline.createBufferSource();
+      vSrc.buffer = preparedVoice;
+
+      const vHp = offline.createBiquadFilter();
+      vHp.type = 'highpass';
+      vHp.frequency.value = 85;
+
+      const vPresence = offline.createBiquadFilter();
+      vPresence.type = 'peaking';
+      vPresence.frequency.value = 3200;
+      vPresence.Q.value = 0.9;
+      vPresence.gain.value = 2.5;
+
+      const vGain = offline.createGain();
+      vGain.gain.value = Math.max(0, Math.min(2.5, voicePct / 100));
+
+      vSrc.connect(vHp);
+      vHp.connect(vPresence);
+      vPresence.connect(vGain);
+      vGain.connect(offline.destination);
+
+      if (reverbWet > 0) {
+        const irLen = Math.floor(sr * (style === 'concert' ? 2.1 : 1.45));
+        const irBuf = offline.createBuffer(2, irLen, sr);
+        for (let c = 0; c < 2; c++) {
+          const irData = irBuf.getChannelData(c);
+          let seed = c === 0 ? 2468135 : 9753124;
+          for (let i = 0; i < irLen; i++) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            const white = (seed / 2147483648) - 1;
+            irData[i] = white * Math.pow(1 - i / irLen, 2.7);
+          }
+        }
+        const preDelay = offline.createDelay(0.1);
+        preDelay.delayTime.value = 0.024;
+        const revLp = offline.createBiquadFilter();
+        revLp.type = 'lowpass';
+        revLp.frequency.value = 4600;
+        const conv = offline.createConvolver();
+        conv.buffer = irBuf;
+        const wetGain = offline.createGain();
+        wetGain.gain.value = reverbWet * Math.max(0.2, Math.min(2.0, voicePct / 100));
+
+        vPresence.connect(preDelay);
+        preDelay.connect(revLp);
+        revLp.connect(conv);
+        conv.connect(wetGain);
+        wetGain.connect(offline.destination);
+      }
+
+      mSrc.start(0);
+      vSrc.start(startOffsetSec);
+      const mixed = await offline.startRendering();
+      return softLimitInPlace(mixed, 0.95);
+    }
+
+    // Pure Float32 mixing fallback (used in Node unit tests without OfflineAudioContext)
+    const out = createBuffer(2, outLen, sr);
+    const outL = out.getChannelData(0);
+    const outR = out.getChannelData(1);
+    const mGainVal = Math.max(0, Math.min(2.0, musicPct / 100));
+    const vGainVal = Math.max(0, Math.min(2.5, voicePct / 100));
+
+    const mL = musicBuffer.getChannelData(0);
+    const mR = musicBuffer.numberOfChannels > 1 ? musicBuffer.getChannelData(1) : mL;
+    const mLen = Math.min(outLen, musicBuffer.length);
+    for (let i = 0; i < mLen; i++) {
+      outL[i] = mL[i] * mGainVal;
+      outR[i] = mR[i] * mGainVal;
+    }
+
+    const vL = voiceBuffer.getChannelData(0);
+    const vR = voiceBuffer.numberOfChannels > 1 ? voiceBuffer.getChannelData(1) : vL;
+    const offsetSamples = Math.round(startOffsetSec * sr);
+    for (let i = 0; i < voiceBuffer.length; i++) {
+      const dstIdx = offsetSamples + i;
+      if (dstIdx >= outLen) break;
+      outL[dstIdx] += vL[i] * vGainVal;
+      outR[dstIdx] += vR[i] * vGainVal;
+      if (reverbWet > 0) {
+        const tap1 = dstIdx + Math.round(sr * 0.038);
+        const tap2 = dstIdx + Math.round(sr * 0.089);
+        if (tap1 < outLen) {
+          outL[tap1] += vR[i] * vGainVal * reverbWet * 0.35;
+          outR[tap1] += vL[i] * vGainVal * reverbWet * 0.35;
+        }
+        if (tap2 < outLen) {
+          outL[tap2] += vL[i] * vGainVal * reverbWet * 0.22;
+          outR[tap2] += vR[i] * vGainVal * reverbWet * 0.22;
+        }
+      }
+    }
+
+    return softLimitInPlace(out, 0.95);
+  }
+
   function softLimitSample(x) {
     const abs = Math.abs(x);
     if (abs <= 0.78) return x;
@@ -1216,6 +1566,8 @@
     removeDeadSilence,
     applySpeedAndReverb,
     loopAudioBuffer,
+    applyBassAndConcert,
+    mixVoiceOverMusic,
     separateVocalAndMusicStems,
     mixSeparatedStems,
     removeVocalsKaraoke,

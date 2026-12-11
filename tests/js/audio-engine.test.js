@@ -288,3 +288,82 @@ test('silence remover, one-ear mono fix, and soft-clip volume booster work accur
   );
   assert.ok(trimmed.duration < 1.6 && trimmed.duration > 0.8, `Expected ~1.2s after pause removal, got ${trimmed.duration}s`);
 });
+
+test('applyBassAndConcert boosts sub-bass cleanly, adds concert stadium reverb tail, and orbits 8D surround without clipping', async () => {
+  const audio = engine();
+  const sr = 22050;
+  const len = sr * 4; // 4 seconds
+  const sig = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    // 55 Hz sub-bass + 1200 Hz vocal midrange
+    sig[i] = 0.25 * Math.sin((2 * Math.PI * 55 * i) / sr) + 0.25 * Math.sin((2 * Math.PI * 1200 * i) / sr);
+  }
+  const inputBuf = {
+    numberOfChannels: 2,
+    sampleRate: sr,
+    length: len,
+    duration: len / sr,
+    getChannelData: () => sig,
+  };
+
+  const djOut = await audio.applyBassAndConcert(inputBuf, 'dj');
+  const djL = djOut.getChannelData(0);
+  const bassRatioIn = measureSineEnergyAtFreq(sig, 55, sr, 2048) / measureSineEnergyAtFreq(sig, 1200, sr, 2048);
+  const bassRatioDj = measureSineEnergyAtFreq(djL, 55, sr, 2048) / measureSineEnergyAtFreq(djL, 1200, sr, 2048);
+  assert.ok(bassRatioDj > bassRatioIn * 2.1, `Expected strong +9 dB sub-bass boost ratio, got ${bassRatioDj / bassRatioIn}x`);
+  let maxDjPeak = 0;
+  for (let i = 0; i < djL.length; i++) maxDjPeak = Math.max(maxDjPeak, Math.abs(djL[i]));
+  assert.ok(maxDjPeak <= 0.96, `Soft-limiter must prevent speaker crackle (<=0.96), got ${maxDjPeak}`);
+
+  const concertOut = await audio.applyBassAndConcert(inputBuf, 'concert');
+  assert.ok(concertOut.duration > inputBuf.duration + 1.5, 'Concert mode must include stadium reverb tail');
+  const tailSlice = concertOut.getChannelData(0).subarray(len + Math.floor(sr * 0.03), len + Math.floor(sr * 0.22));
+  let tailEnergy = 0;
+  for (let i = 0; i < tailSlice.length; i++) tailEnergy += Math.abs(tailSlice[i]);
+  assert.ok(tailEnergy > 0.1, 'Concert stadium tail must contain audible hall reflections');
+
+  const surroundOut = await audio.applyBassAndConcert(inputBuf, 'surround8d');
+  const sL = surroundOut.getChannelData(0);
+  const sR = surroundOut.getChannelData(1);
+  // At t ~ 2.0s (quarter of 8s orbit, sin(2*pi*0.125*2) = +1), right ear leads; at t ~ 0s, balanced
+  const qIdx = Math.floor(sr * 2.0);
+  let rDom = 0;
+  let lDom = 0;
+  for (let i = qIdx - 500; i < qIdx + 500; i++) {
+    rDom += Math.abs(sR[i]);
+    lDom += Math.abs(sL[i]);
+  }
+  assert.ok(rDom > lDom * 1.4, `Expected 8D surround to pan right around t=2s (R=${rDom}, L=${lDom})`);
+});
+
+test('mixVoiceOverMusic overlays voice at exact start offset, applies singer reverb, and soft-limits peaks', async () => {
+  const audio = engine();
+  const sr = 16000;
+  const musicLen = sr * 3; // 3s backing track
+  const voiceLen = sr * 1; // 1s vocal phrase
+  const musicArr = Float32Array.from({ length: musicLen }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / sr));
+  const voiceArr = Float32Array.from({ length: voiceLen }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 660 * i) / sr));
+
+  const musicBuf = { numberOfChannels: 2, sampleRate: sr, length: musicLen, duration: 3, getChannelData: () => musicArr };
+  const voiceBuf = { numberOfChannels: 1, sampleRate: sr, length: voiceLen, duration: 1, getChannelData: () => voiceArr };
+
+  const mixed = await audio.mixVoiceOverMusic(musicBuf, voiceBuf, {
+    voicePct: 120,
+    musicPct: 70,
+    vocalStyle: 'singer',
+    startOffsetSec: 1.0,
+  });
+
+  const outL = mixed.getChannelData(0);
+  // Before 1.0s: 660 Hz voice must be absent; between 1.0s and 2.0s: both 220 Hz music and 660 Hz voice must be strong
+  const preVoice660 = measureSineEnergyAtFreq(outL.subarray(0, Math.floor(sr * 0.9)), 660, sr, 0);
+  const duringVoice660 = measureSineEnergyAtFreq(outL.subarray(sr, sr * 2), 660, sr, 0);
+  const duringMusic220 = measureSineEnergyAtFreq(outL.subarray(sr, sr * 2), 220, sr, 0);
+  assert.ok(preVoice660 < 0.005, 'Voice should not play before startOffsetSec');
+  assert.ok(duringVoice660 > 0.2, 'Voice should be clearly audible after startOffsetSec');
+  assert.ok(duringMusic220 > 0.08, 'Background music should play underneath voice');
+
+  let peak = 0;
+  for (let i = 0; i < outL.length; i++) peak = Math.max(peak, Math.abs(outL[i]));
+  assert.ok(peak <= 0.96, `Combined voice + music peak must stay soft-limited <=0.96, got ${peak}`);
+});

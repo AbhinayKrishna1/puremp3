@@ -1466,6 +1466,53 @@ body[data-view="home"] .desktop-sidebar {
   gap: 0.5rem;
 }
 
+.voiceover-source-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: clamp(0.85rem, 2vw, 1.1rem);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: var(--border-hairline) solid var(--border-subtle);
+}
+
+.voiceover-status-pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-solid);
+  border: var(--border-hairline) solid var(--border-subtle);
+  font-size: 0.78rem;
+}
+
+.voiceover-status-pill.is-ready {
+  border-color: var(--success);
+  background: var(--bg-success-soft);
+}
+
+.voiceover-offset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.btn-record-active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.btn-record-active:hover {
+  background: var(--danger);
+  opacity: 0.92;
+}
+
 .related-tools-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
