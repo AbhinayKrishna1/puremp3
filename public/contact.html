@@ -23,7 +23,7 @@
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261211g" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261211h" />
   <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@type":"ContactPage","name":"Contact & Support — Audio Slice Lab","url":"https://audioslicelab.com/contact","description":"Contact the Audio Slice Lab team for technical help, Pro Pass key recovery, feature requests, or partnership inquiries."}</script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
@@ -359,11 +359,22 @@
       <div id="pro-plans-grid" class="choice-grid-2"></div>
 
       <div class="sub-divider stack-sm">
-        <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
+        <div class="row-between">
+          <label id="pro-key-label" for="pro-key-input" class="text-xs font-semibold"></label>
+          <button id="pro-recover-toggle-btn" type="button" class="pro-recover-link">Paid via UPI / Card? Restore Pass</button>
+        </div>
         <div class="row-wrap">
           <input id="pro-key-input" type="text" class="input-field flex-1" />
           <button id="pro-copy-key-btn" type="button" class="btn shrink-0 hidden">Copy Key</button>
           <button id="pro-activate-btn" type="button" class="btn btn-primary shrink-0">Activate</button>
+        </div>
+        <div id="pro-recover-panel" class="pro-recover-panel hidden stack-sm">
+          <div class="text-xs text-muted">Bought a pass in the last 30 days? Enter your checkout mobile number plus your <strong>12-digit UPI Ref / UTR</strong> (from GPay / PhonePe) or <strong>checkout email</strong>:</div>
+          <div class="choice-grid-2">
+            <input id="pro-recover-phone" type="tel" inputmode="numeric" class="input-field" placeholder="10-digit Mobile Number" maxlength="16" />
+            <input id="pro-recover-proof" type="text" class="input-field" placeholder="12-digit UPI Ref / Email / pay_..." maxlength="160" />
+          </div>
+          <button id="pro-recover-submit-btn" type="button" class="btn w-full">Find &amp; Restore My Pass</button>
         </div>
         <div id="pro-feedback-msg" class="text-xs"></div>
       </div>

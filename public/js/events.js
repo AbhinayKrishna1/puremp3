@@ -5,7 +5,7 @@ import { requireProAccess } from './backend.js';
 import { navigateHome, openTool, openGuide, openGuidesHub, openLegalPage, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
 import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles, renderMedleyList } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
-import { openProModal, handleProActivation, syncCopyKeyButton } from './dialogs.js';
+import { openProModal, handleProActivation, handleProPassRecovery, syncCopyKeyButton } from './dialogs.js';
 
 export function bindEvents() {
   $('brand-home').addEventListener('click', (e) => {
@@ -342,6 +342,32 @@ export function bindEvents() {
     if (e.key === 'Enter') {
       e.preventDefault();
       handleProActivation();
+    }
+  });
+  const recoverToggleBtn = $('pro-recover-toggle-btn');
+  if (recoverToggleBtn) {
+    recoverToggleBtn.addEventListener('click', () => {
+      const panel = $('pro-recover-panel');
+      if (!panel) return;
+      const nowHidden = panel.classList.toggle('hidden');
+      if (!nowHidden && $('pro-recover-phone')) {
+        $('pro-recover-phone').focus();
+      }
+    });
+  }
+  const recoverSubmitBtn = $('pro-recover-submit-btn');
+  if (recoverSubmitBtn) {
+    recoverSubmitBtn.addEventListener('click', () => handleProPassRecovery());
+  }
+  ['pro-recover-phone', 'pro-recover-proof'].forEach((fieldId) => {
+    const el = $(fieldId);
+    if (el) {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleProPassRecovery();
+        }
+      });
     }
   });
   const proBackdrop = $('pro-modal');

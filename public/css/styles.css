@@ -2591,6 +2591,30 @@ a.breadcrumb-link {
   min-width: min(100%, 10.5rem);
 }
 
+.pro-recover-panel {
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  border: var(--border-hairline) solid var(--border-subtle);
+}
+
+.pro-recover-link {
+  background: none;
+  border: none;
+  padding: 0.15rem 0.35rem;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.pro-recover-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
