@@ -205,37 +205,177 @@ function mountHeroSpectrumModule() {
   dsp.className = 'hero-dsp-module';
   dsp.setAttribute('aria-hidden', 'true');
 
-  const durations = [1.4, 1.9, 1.25, 2.1, 1.55, 1.3, 1.85, 1.15, 2.0, 1.45, 1.7, 1.35, 1.95, 1.5, 1.2, 1.75, 1.6, 1.4, 2.05, 1.3];
-  const barsWrap = document.createElement('div');
-  barsWrap.className = 'dsp-bars-row';
-  durations.forEach((dur, idx) => {
-    const bar = document.createElement('span');
-    bar.className = 'dsp-bar';
-    bar.style.setProperty('--eq-dur', `${dur}s`);
-    bar.style.setProperty('--eq-delay', `${(idx * -0.13).toFixed(2)}s`);
-    barsWrap.appendChild(bar);
-  });
-
   dsp.innerHTML = `
     <div class="dsp-module-header">
-      <span>WebAudio Engine</span>
-      <span class="dsp-live-badge"><span class="status-dot"></span> Active</span>
+      <span>Studio Audio Suite</span>
+      <span class="dsp-live-badge"><span class="status-dot"></span> ${state.tools.length} Tools Live</span>
+    </div>
+    <div class="dsp-wave-stage">
+      <canvas class="dsp-wave-canvas"></canvas>
+    </div>
+    <div class="dsp-specs-row">
+      <span>AI Karaoke</span>
+      <span>•</span>
+      <span>Sing &amp; Mix</span>
+      <span>•</span>
+      <span>DJ Bass</span>
+      <span>•</span>
+      <span>320k MP3</span>
     </div>
   `;
-  dsp.appendChild(barsWrap);
-
-  const specs = document.createElement('div');
-  specs.className = 'dsp-specs-row';
-  specs.innerHTML = `
-    <span>32-Bit Float</span>
-    <span>•</span>
-    <span>CBR 320k</span>
-    <span>•</span>
-    <span>0 KB Cloud</span>
-  `;
-  dsp.appendChild(specs);
 
   hero.appendChild(dsp);
+
+  const canvas = dsp.querySelector('.dsp-wave-canvas');
+  if (!canvas || typeof canvas.getContext !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const ribbons = [
+    { speed: 1.55, cycles: 2.35, amp: 0.68, phase: 0.0, strokeAlpha: 0.92, fillAlpha: 0.16, role: 'sky' },
+    { speed: -1.15, cycles: 1.75, amp: 0.52, phase: 1.9, strokeAlpha: 0.82, fillAlpha: 0.13, role: 'teal' },
+    { speed: 0.85, cycles: 3.15, amp: 0.38, phase: 3.7, strokeAlpha: 0.72, fillAlpha: 0.1, role: 'amber' },
+  ];
+
+  let rafId = null;
+  let inViewport = true;
+  const reducedMotion =
+    global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const getPalette = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return isDark
+      ? {
+          sky: [56, 189, 248],
+          teal: [52, 211, 153],
+          amber: [251, 191, 36],
+          line: 'rgba(255, 255, 255, 0.07)',
+        }
+      : {
+          sky: [2, 132, 199],
+          teal: [5, 150, 105],
+          amber: [217, 119, 6],
+          line: 'rgba(15, 23, 42, 0.07)',
+        };
+  };
+
+  const drawFrame = (tSec) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dpr = Math.min(2, global.devicePixelRatio || 1);
+    const w = rect.width;
+    const h = rect.height;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const midY = h * 0.5;
+    const pal = getPalette();
+
+    // Center studio zero-crossing guide line
+    ctx.beginPath();
+    ctx.strokeStyle = pal.line;
+    ctx.lineWidth = 1;
+    ctx.moveTo(0, midY);
+    ctx.lineTo(w, midY);
+    ctx.stroke();
+
+    const steps = Math.max(48, Math.min(110, Math.round(w / 3)));
+    for (const r of ribbons) {
+      const rgb = pal[r.role];
+      const breathe = 0.78 + 0.22 * Math.sin(tSec * 1.1 + r.phase);
+      const maxAmp = h * 0.42 * r.amp * breathe;
+
+      // Glowing soft fill toward center axis
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * w;
+        // Taper envelope smoothly at both edges so ribbons emerge from zero cleanly
+        const env = Math.pow(Math.sin(Math.PI * u), 1.35);
+        const w1 = Math.sin(u * Math.PI * 2 * r.cycles + tSec * r.speed + r.phase);
+        const w2 = 0.35 * Math.sin(u * Math.PI * 2 * (r.cycles * 1.9) - tSec * (r.speed * 0.7) + r.phase);
+        const y = midY + (w1 + w2) * 0.74 * maxAmp * env;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, midY);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, midY - maxAmp, 0, midY + maxAmp);
+      grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.fillAlpha})`);
+      grad.addColorStop(0.5, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.02)`);
+      grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.fillAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Crisp harmonic crest stroke
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * w;
+        const env = Math.pow(Math.sin(Math.PI * u), 1.35);
+        const w1 = Math.sin(u * Math.PI * 2 * r.cycles + tSec * r.speed + r.phase);
+        const w2 = 0.35 * Math.sin(u * Math.PI * 2 * (r.cycles * 1.9) - tSec * (r.speed * 0.7) + r.phase);
+        const y = midY + (w1 + w2) * 0.74 * maxAmp * env;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${r.strokeAlpha})`;
+      ctx.lineWidth = 1.65;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+  };
+
+  const shouldAnimate = () =>
+    !reducedMotion && inViewport && !document.hidden && state.view === 'home';
+
+  const tick = (nowMs) => {
+    rafId = null;
+    drawFrame(nowMs * 0.001);
+    if (shouldAnimate()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  const ensureLoop = () => {
+    if (reducedMotion) {
+      drawFrame(1.4);
+      return;
+    }
+    if (rafId === null && shouldAnimate()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  if (global.IntersectionObserver) {
+    const io = new global.IntersectionObserver((entries) => {
+      inViewport = Boolean(entries[0] && entries[0].isIntersecting);
+      ensureLoop();
+    });
+    io.observe(dsp);
+  }
+  document.addEventListener('visibilitychange', ensureLoop);
+  if (global.MutationObserver) {
+    const mo = new global.MutationObserver(() => {
+      if (reducedMotion) drawFrame(1.4);
+      else ensureLoop();
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+  }
+
+  requestAnimationFrame((t) => {
+    drawFrame(t * 0.001);
+    ensureLoop();
+  });
 }
 
 let shortcutBound = false;
