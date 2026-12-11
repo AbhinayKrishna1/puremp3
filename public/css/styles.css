@@ -1044,8 +1044,10 @@ body[data-view="home"] .desktop-sidebar {
 
 .dsp-module-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.25rem 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.66rem;
   letter-spacing: 0.05em;
@@ -1081,11 +1083,12 @@ body[data-view="home"] .desktop-sidebar {
 
 .dsp-specs-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem 0.4rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.67rem;
+  font-size: 0.65rem;
   color: var(--text-secondary);
 }
 
