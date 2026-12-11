@@ -24,7 +24,9 @@
       "plans": [
         {
           "id": "india",
-          "countries": ["IN"],
+          "countries": [
+            "IN"
+          ],
           "region": "India Pass (UPI / GPay / PhonePe / Card)",
           "priceDisplay": "₹99",
           "buttonLabel": "Pay ₹99 via UPI / Card →",
@@ -35,24 +37,70 @@
         },
         {
           "id": "global",
-          "countries": ["*"],
+          "countries": [
+            "*"
+          ],
           "region": "Global Pass (Card / Apple Pay)",
           "priceDisplay": "$5.99",
           "buttonLabel": "Pay $5.99 (₹499) via Card →",
           "amountPaise": 49900,
           "subtext": "Pass (₹499 INR) • Instant Key • No Auto-Renew",
           "countryDisplays": {
-            "GB": { "region": "UK Pass (Card / Apple Pay)", "priceDisplay": "£4.99", "buttonLabel": "Pay £4.99 (₹499) via Card →" },
-            "DE": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "FR": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "NL": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "ES": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "IT": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "IE": { "region": "Europe Pass (Card / Apple Pay)", "priceDisplay": "€5.49", "buttonLabel": "Pay €5.49 (₹499) via Card →" },
-            "CA": { "region": "Canada Pass (Card / Apple Pay)", "priceDisplay": "CA$7.99", "buttonLabel": "Pay CA$7.99 (₹499) via Card →" },
-            "AU": { "region": "Australia Pass (Card / Apple Pay)", "priceDisplay": "A$8.99", "buttonLabel": "Pay A$8.99 (₹499) via Card →" },
-            "SG": { "region": "Singapore Pass (Card / Apple Pay)", "priceDisplay": "S$7.99", "buttonLabel": "Pay S$7.99 (₹499) via Card →" },
-            "AE": { "region": "UAE Pass (Card / Apple Pay)", "priceDisplay": "AED 22", "buttonLabel": "Pay AED 22 (₹499) via Card →" }
+            "GB": {
+              "region": "UK Pass (Card / Apple Pay)",
+              "priceDisplay": "£4.99",
+              "buttonLabel": "Pay £4.99 (₹499) via Card →"
+            },
+            "DE": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "FR": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "NL": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "ES": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "IT": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "IE": {
+              "region": "Europe Pass (Card / Apple Pay)",
+              "priceDisplay": "€5.49",
+              "buttonLabel": "Pay €5.49 (₹499) via Card →"
+            },
+            "CA": {
+              "region": "Canada Pass (Card / Apple Pay)",
+              "priceDisplay": "CA$7.99",
+              "buttonLabel": "Pay CA$7.99 (₹499) via Card →"
+            },
+            "AU": {
+              "region": "Australia Pass (Card / Apple Pay)",
+              "priceDisplay": "A$8.99",
+              "buttonLabel": "Pay A$8.99 (₹499) via Card →"
+            },
+            "SG": {
+              "region": "Singapore Pass (Card / Apple Pay)",
+              "priceDisplay": "S$7.99",
+              "buttonLabel": "Pay S$7.99 (₹499) via Card →"
+            },
+            "AE": {
+              "region": "UAE Pass (Card / Apple Pay)",
+              "priceDisplay": "AED 22",
+              "buttonLabel": "Pay AED 22 (₹499) via Card →"
+            }
           },
           "checkoutUrl": "",
           "featured": false
@@ -123,47 +171,174 @@
       }
     ],
     "initialClipRatios": [
-      { "startRatio": 0.15, "endRatio": 0.35 },
-      { "startRatio": 0.55, "endRatio": 0.78 }
+      {
+        "startRatio": 0.15,
+        "endRatio": 0.35
+      },
+      {
+        "startRatio": 0.55,
+        "endRatio": 0.78
+      }
     ],
     "clipTransitionFadeSec": 0.35,
     "medleyCrossfadeOptions": [
-      { "seconds": 0, "label": "0.0s — Hard Cut", "default": false },
-      { "seconds": 0.5, "label": "0.5s — Tight Blend", "default": false },
-      { "seconds": 1.2, "label": "1.2s — Smooth Crossfade", "default": true },
-      { "seconds": 2.5, "label": "2.5s — Extended Blend", "default": false }
+      {
+        "seconds": 0,
+        "label": "0.0s — Hard Cut",
+        "default": false
+      },
+      {
+        "seconds": 0.5,
+        "label": "0.5s — Tight Blend",
+        "default": false
+      },
+      {
+        "seconds": 1.2,
+        "label": "1.2s — Smooth Crossfade",
+        "default": true
+      },
+      {
+        "seconds": 2.5,
+        "label": "2.5s — Extended Blend",
+        "default": false
+      }
     ],
     "compressTargetsMB": [
-      { "mb": 5, "label": "Under 5 MB", "sub": "Messaging & web forms", "default": true },
-      { "mb": 10, "label": "Under 10 MB", "sub": "Standard email limit", "default": false },
-      { "mb": 25, "label": "Under 25 MB", "sub": "Discord & cloud chat", "default": false }
+      {
+        "mb": 5,
+        "label": "Under 5 MB",
+        "sub": "Messaging & web forms",
+        "default": true
+      },
+      {
+        "mb": 10,
+        "label": "Under 10 MB",
+        "sub": "Standard email limit",
+        "default": false
+      },
+      {
+        "mb": 25,
+        "label": "Under 25 MB",
+        "sub": "Discord & cloud chat",
+        "default": false
+      }
     ],
     "volumeBoostPresets": [
-      { "multiplier": 1.5, "label": "150% (+3.5 dB)", "sub": "Subtle level lift", "default": false },
-      { "multiplier": 2.5, "label": "250% (+8.0 dB)", "sub": "Quiet lectures & memos", "default": true },
-      { "multiplier": 3.5, "label": "350% (+10.9 dB)", "sub": "Distant microphone speech", "default": false }
+      {
+        "multiplier": 1.5,
+        "label": "150% (+3.5 dB)",
+        "sub": "Subtle level lift",
+        "default": false
+      },
+      {
+        "multiplier": 2.5,
+        "label": "250% (+8.0 dB)",
+        "sub": "Quiet lectures & memos",
+        "default": true
+      },
+      {
+        "multiplier": 3.5,
+        "label": "350% (+10.9 dB)",
+        "sub": "Distant microphone speech",
+        "default": false
+      }
     ],
     "silencePresets": [
-      { "minSec": 0.7, "label": "Tight (0.7s+)", "sub": "Removes brief & long pauses", "default": false },
-      { "minSec": 1.2, "label": "Natural (1.2s+)", "sub": "Recommended for lectures", "default": true },
-      { "minSec": 2.2, "label": "Conservative (2.2s+)", "sub": "Strips dead air only", "default": false }
+      {
+        "minSec": 0.7,
+        "label": "Tight (0.7s+)",
+        "sub": "Removes brief & long pauses",
+        "default": false
+      },
+      {
+        "minSec": 1.2,
+        "label": "Natural (1.2s+)",
+        "sub": "Recommended for lectures",
+        "default": true
+      },
+      {
+        "minSec": 2.2,
+        "label": "Conservative (2.2s+)",
+        "sub": "Strips dead air only",
+        "default": false
+      }
     ],
     "speedPresets": [
-      { "rate": 0.75, "reverb": 0, "label": "0.75× Rehearsal", "sub": "Choreography & instrument study", "default": false },
-      { "rate": 0.85, "reverb": 0.4, "label": "0.85× + Studio Reverb", "sub": "Ambient slowed mix", "default": true },
-      { "rate": 1.25, "reverb": 0, "label": "1.25× Brisk", "sub": "Clear lecture review", "default": false },
-      { "rate": 1.5, "reverb": 0, "label": "1.50× Rapid", "sub": "Fast spoken-word scan", "default": false }
+      {
+        "rate": 0.75,
+        "reverb": 0,
+        "label": "0.75× Rehearsal",
+        "sub": "Choreography & instrument study",
+        "default": false
+      },
+      {
+        "rate": 0.85,
+        "reverb": 0.4,
+        "label": "0.85× + Studio Reverb",
+        "sub": "Ambient slowed mix",
+        "default": true
+      },
+      {
+        "rate": 1.25,
+        "reverb": 0,
+        "label": "1.25× Brisk",
+        "sub": "Clear lecture review",
+        "default": false
+      },
+      {
+        "rate": 1.5,
+        "reverb": 0,
+        "label": "1.50× Rapid",
+        "sub": "Fast spoken-word scan",
+        "default": false
+      }
     ],
-    "loopPresets": [2, 3, 5, 10, 15],
+    "loopPresets": [
+      2,
+      3,
+      5,
+      10,
+      15
+    ],
     "vocalRemovePresets": [
-      { "mode": "balanced", "label": "Balanced Karaoke (-20 dB)", "sub": "Cancels center vocals & keeps bass punch", "default": true },
-      { "mode": "max", "label": "Maximum Vocal Cut", "sub": "Deepest stereo center phase null", "default": false },
-      { "mode": "practice", "label": "Singing Practice (-10 dB)", "sub": "Keeps soft guide vocal in background", "default": false }
+      {
+        "mode": "balanced",
+        "label": "Balanced Karaoke (-20 dB)",
+        "sub": "Cancels center vocals & keeps bass punch",
+        "default": true
+      },
+      {
+        "mode": "max",
+        "label": "Maximum Vocal Cut",
+        "sub": "Deepest stereo center phase null",
+        "default": false
+      },
+      {
+        "mode": "practice",
+        "label": "Singing Practice (-10 dB)",
+        "sub": "Keeps soft guide vocal in background",
+        "default": false
+      }
     ],
     "vocalIsolatePresets": [
-      { "mode": "singing", "label": "Singing & Acapella Focus", "sub": "Strips wide music, sub-bass & hi-hats", "default": true },
-      { "mode": "speech", "label": "Speech & Dialogue Clarity", "sub": "Tightest background music cut for voice", "default": false },
-      { "mode": "natural", "label": "Gentle Music Reduction", "sub": "Warm vocal tone with softer backing", "default": false }
+      {
+        "mode": "singing",
+        "label": "Singing & Acapella Focus",
+        "sub": "Strips wide music, sub-bass & hi-hats",
+        "default": true
+      },
+      {
+        "mode": "speech",
+        "label": "Speech & Dialogue Clarity",
+        "sub": "Tightest background music cut for voice",
+        "default": false
+      },
+      {
+        "mode": "natural",
+        "label": "Gentle Music Reduction",
+        "sub": "Warm vocal tone with softer backing",
+        "default": false
+      }
     ],
     "aiVocalModel": {
       "enabled": true,
@@ -189,39 +364,177 @@
   },
   "legalPages": [
     {
+      "id": "about",
+      "slug": "/about",
+      "title": "About Audio Slice Lab",
+      "kicker": "About Our Platform",
+      "lead": "Audio Slice Lab is an independent, browser-based audio editing, conversion, and Studio AI vocal separation suite built for everyday creators, families, students, educators, and performers.",
+      "metaDescription": "Learn how Audio Slice Lab helps creators, dancers, singers, and students edit audio, mix Sangeet medleys, convert voice notes, and separate vocals privately online.",
+      "paragraphs": [
+        "Audio Slice Lab was created to solve a frustrating gap in online audio tools: simple tasks like converting a WhatsApp voice note to MP3, cutting two sections from a song, fixing a one-ear microphone recording, or combining dance tracks for a wedding Sangeet often forced people to install heavy desktop software or upload personal recordings into slow, ad-cluttered queues.",
+        "Our platform brings 13 focused, plain-English audio tools together inside a single fast browser workspace that works equally smoothly on iPhones, Android phones, Macs, and Windows PCs—with zero account registration required."
+      ],
+      "sections": [
+        {
+          "heading": "Why We Built Audio Slice Lab",
+          "paragraphs": [
+            "Most professional audio workstations are filled with intimidating studio jargon—thresholds, phase cancellation, sample frames, and multi-bus routing—when a student simply wants to hear a quiet lecture clearly, or cousins preparing a wedding Sangeet medley just want three Bollywood songs to play at the same volume without an awkward jump.",
+            "We designed every tool around real human tasks rather than engineering menus. Whether you are trimming a 28-second phone ringtone, turning a song into a clean karaoke backing track for singing practice, or shrinking a long interview to fit under a 5 MB portal limit, every setting is explained in clear everyday language and can be previewed before you save your MP3."
+          ]
+        },
+        {
+          "heading": "Privacy-First Hybrid Audio Architecture",
+          "paragraphs": [
+            "Eleven of our thirteen tools—including Cut & Join Song Parts, Mix Songs for Dance, WhatsApp Voice to MP3, Video to MP3, Voice Recording to MP3, Make Audio File Smaller, Make Quiet Audio Louder, Remove Long Pauses, Fix One-Ear Sound, Change Song Speed & Reverb, and Repeat Song or Mantra—run 100% locally inside your device browser using Web Audio and WebAssembly.",
+            "When you use those local tools, your personal voice notes, family videos, and recordings never leave your phone or computer. That also eliminates upload wait times on mobile connections, allowing a 200 MB phone video to turn into an MP3 in seconds.",
+            "For our two neural AI stem separation tools—Remove Voice from Song (Karaoke) and Remove Music from Song (Voice Only)—short audio slices are processed ephemerally over encrypted HTTPS by our dedicated Studio AI neural model to deliver clean separation that ordinary browser filters cannot match, and are discarded from memory immediately as soon as your separated stems return."
+          ]
+        },
+        {
+          "heading": "Who Uses Audio Slice Lab",
+          "bullets": [
+            "Wedding families, choreographers, and college dance teams combining multiple songs with matched loudness and smooth crossfades.",
+            "Singers, music students, and choir members creating custom karaoke tracks or 15% guide-vocal practice mixes.",
+            "University students, journalists, and researchers boosting quiet lecture recordings and automatically cutting out long silent pauses.",
+            "Content creators and everyday phone users converting WhatsApp .opus notes, iPhone .m4a memos, and .mp4/.mov videos into universal MP3 files."
+          ]
+        },
+        {
+          "heading": "Independent Sustainability & Direct Support",
+          "paragraphs": [
+            "Audio Slice Lab keeps everyday single-file tools accessible for free without forcing signups or watermarks, supported by non-intrusive display advertising and an optional 30-Day Pro Pass (with no recurring auto-renewal) for users who need 3+ song medleys, multi-file ZIP batch processing, or extended daily Studio AI minutes.",
+            "We read every message sent by our users. For support, Pro Pass key assistance, bug reports, or partnership inquiries, reach us anytime through our Contact page or directly at contact@audioslicelab.com."
+          ]
+        }
+      ]
+    },
+    {
       "id": "privacy",
       "slug": "/privacy",
       "title": "Privacy Policy",
+      "kicker": "Data Protection & Transparency",
+      "lead": "This Privacy Policy explains clearly what stays 100% on your device, how temporary Studio AI processing works, how cookies and Google AdSense operate, and how your rights are protected on Audio Slice Lab (audioslicelab.com).",
+      "metaDescription": "Read the Audio Slice Lab Privacy Policy covering local browser audio processing, Studio AI stem handling, Google AdSense cookies, Razorpay billing, and user privacy rights.",
       "paragraphs": [
-        "100% Client-Side Audio Processing: Audio and video files you select are decoded and converted directly inside your browser RAM using Web Audio APIs. Your recordings are never uploaded to or stored on external servers.",
-        "Preferences & Usage Counters: Theme, a short-lived Pro access token, and a purchased Pro key are saved in browser local storage. Pending payment verification details are kept in the current browser session. Tool conversion counters are sent to the backend without media and reset daily at midnight UTC. License validation stores hashed license keys, plans, expiry, and revocation status on the server; license records are preserved.",
-        "Contact & Third Parties: Contact forms send your name, email address, and message to the server. Contact messages are deleted daily at midnight UTC while the service is running, or on restart after a missed cleanup. Backups have a separate operator-managed retention policy. Checkout loads Razorpay and sends payment information to Razorpay; the server stores order and payment identifiers. The MP3 encoder loads from jsDelivr. These services receive ordinary network metadata but no selected audio.",
-        "Advertising Partners: When display ads are enabled, partners such as Google AdSense may use cookies to show relevant ads. You can manage ad personalization anytime via Google Ad Settings."
+        "100% Client-Side Standard Audio Processing: For our 11 local editing and conversion tools, audio and video files you select are decoded, edited, and encoded directly inside your browser memory using Web Audio APIs and WebAssembly. Your personal recordings are never uploaded to or stored on external servers.",
+        "Advertising Partners & Cookies: When display ads are enabled, partners such as Google AdSense may use cookies to show relevant ads based on your visits to this and other websites. You can manage or opt out of personalized advertising anytime via Google Ad Settings."
+      ],
+      "sections": [
+        {
+          "heading": "1. Local On-Device Audio & Video Processing",
+          "paragraphs": [
+            "When you use Cut & Join Song Parts, Mix Songs for Dance, WhatsApp Voice to MP3, Video to MP3, Voice Recording to MP3, Make Audio File Smaller, Make Quiet Audio Louder, Remove Long Pauses, Fix One-Ear Sound, Change Song Speed & Reverb, or Repeat Song or Mantra, all decoding, trimming, volume balancing, and MP3 encoding take place locally in your browser RAM.",
+            "Audio Slice Lab does not transmit, inspect, store, or retain copies of files processed by these local tools. Closing or refreshing your browser tab clears decoded audio buffers from your device memory."
+          ]
+        },
+        {
+          "heading": "2. Studio AI Vocal & Music Separation Processing",
+          "paragraphs": [
+            "When you explicitly click Separate Voice & Music on Remove Voice from Song or Remove Music from Song, short encrypted audio segments are sent over HTTPS to our Studio AI inference endpoint solely to separate vocal and instrumental stems.",
+            "Audio segments are processed strictly in volatile memory, returned directly to your browser, and immediately discarded. We never store your uploaded songs permanently, never build public galleries of user audio, and never use user audio files to train machine learning models."
+          ]
+        },
+        {
+          "heading": "3. Browser Storage, Essential Cookies & Daily Fair-Use Counters",
+          "paragraphs": [
+            "We use minimal browser localStorage and signed HTTP cookies strictly to operate features you request: remembering your Light or Dark theme preference, keeping your activated Pro Pass key and short-lived verification token on your device, holding pending Razorpay payment verification state during checkout, and tracking anonymous daily Studio AI minute allowances (asl_ai_free and asl_ai_pro, which expire automatically within 25 hours).",
+            "Anonymous aggregate tool conversion counts (containing only the tool identifier and zero file names or media content) are recorded to display platform reliability metrics."
+          ]
+        },
+        {
+          "heading": "4. Google AdSense & Third-Party Advertising Cookies",
+          "paragraphs": [
+            "To keep standard tools free for everyone, Audio Slice Lab works with third-party advertising partners including Google AdSense (when active for non-Pro visitors). Third-party vendors, including Google, use cookies (such as the DoubleClick / DART cookie) to serve ads based on a user’s prior visits to audioslicelab.com or other websites on the internet.",
+            "Google’s use of advertising cookies enables it and its partners to serve ads to visitors based on their visit to our site and/or other sites on the internet. Users may opt out of personalized advertising at any time by visiting Google Ads Settings (https://adssettings.google.com) or by visiting https://www.aboutads.info/choices/.",
+            "Visitors with an active Pro Pass enjoy an ad-free studio workspace where third-party ad slots are suppressed."
+          ]
+        },
+        {
+          "heading": "5. Payments, Checkout Security & Contact Inquiries",
+          "paragraphs": [
+            "Pro Pass purchases are processed through Razorpay over encrypted PCI-DSS compliant checkout. Audio Slice Lab never receives or stores your credit card number, bank login, or UPI PIN. Our server stores only the Razorpay order identifier, payment identifier, hashed license key, plan duration, and expiration timestamp needed to verify your Pro Pass.",
+            "When you submit a message through our Contact form, your name, email address, and message are delivered to our support inbox (contact@audioslicelab.com) solely to reply to your inquiry and assist you. We never sell or rent user email addresses to marketers."
+          ]
+        },
+        {
+          "heading": "6. Your Privacy Rights & How to Contact Us",
+          "paragraphs": [
+            "Depending on your jurisdiction (including India’s DPDP Act, the EU/UK GDPR, and California privacy laws), you have the right to request information about personal data associated with a support inquiry or order reference, request correction or deletion where applicable, and manage cookie preferences in your browser.",
+            "For any privacy question or data request, email us directly at contact@audioslicelab.com or submit a message on our Contact page."
+          ]
+        }
       ]
     },
     {
       "id": "terms",
       "slug": "/terms",
       "title": "Terms of Service",
+      "kicker": "Usage Terms & Pro Pass Policy",
+      "lead": "Please read these Terms of Service carefully before using Audio Slice Lab (audioslicelab.com). Using our free tools or purchasing a Pro Pass constitutes acceptance of these straightforward terms.",
+      "metaDescription": "Review the Audio Slice Lab Terms of Service covering acceptable audio ownership, free vs Pro Pass usage limits, one-time billing, and refund support.",
       "paragraphs": [
-        "By using this web application, you confirm that you own or have permission to edit and convert the audio or video files selected from your device.",
-        "All tools run locally on your hardware and are provided as-is without warranty. Processing speed scales automatically with your device's processor and memory."
-      ]
-    },
-    {
-      "id": "about",
-      "slug": "/about",
-      "title": "About Us",
-      "paragraphs": [
-        "Built for students, creators, choreographers, and audio teams, Audio Slice Lab solves everyday audio workflows—from converting WhatsApp .opus voice notes and cutting multiple timestamps in one pass to mastering balanced performance medleys—privately on any device."
+        "By using Audio Slice Lab, you confirm that you own the copyright to—or hold valid permission or fair-use rights to edit, convert, or remix—any audio or video files you select from your device.",
+        "All tools are provided on an as-is basis, and Pro Passes are one-time time-limited access keys with zero recurring automatic subscription charges."
+      ],
+      "sections": [
+        {
+          "heading": "1. User Responsibility & Copyright Compliance",
+          "paragraphs": [
+            "Audio Slice Lab provides general-purpose audio editing, format conversion, loudness enhancement, and stem separation tools for lawful personal, educational, rehearsal, and creative workflows.",
+            "You are solely responsible for the audio and video files you process and for ensuring your use of exported files complies with applicable copyright laws, platform terms, and event licensing rules in your country. You may not use the service for unlawful infringement, harassment, deceptive voice impersonation, or automated abuse."
+          ]
+        },
+        {
+          "heading": "2. Free Access & Fair-Use Allowances",
+          "paragraphs": [
+            "Standard single-file browser tools are available free of charge without creating an account. Free Dance Medley mixing supports combining up to 2 songs per mix, and Studio AI vocal/music separation includes a free daily fair-use allowance (currently 10 minutes of audio processed per 24-hour window) to keep server capacity fast and reliable for everyone.",
+            "Automated scraping, bypassing rate limits or daily quotas, or reselling automated API access to our endpoints is strictly prohibited."
+          ]
+        },
+        {
+          "heading": "3. 30-Day Pro Pass, Portable Keys & Zero Auto-Renewal",
+          "paragraphs": [
+            "Purchasing a Pro Pass unlocks 30 days of multi-file ZIP batch processing, extended 3+ song Dance & Sangeet medleys, ad-free workspace mode, and an expanded daily Studio AI allowance (currently 50 minutes per 24-hour window).",
+            "Every Pro Pass is a one-time payment—never an auto-renewing subscription. Upon verified payment, an activation key (starting with ASL1- or PM3-) is issued immediately in your browser. We recommend copying and saving your Pro Key so you can activate it on your phone or laptop anytime during your active pass period."
+          ]
+        },
+        {
+          "heading": "4. Billing Assistance & Refund Policy",
+          "paragraphs": [
+            "If your payment succeeds on UPI or card and your browser closes before your Pro Key appears, reopening Audio Slice Lab on the same browser automatically retries verification, or you can message us on our Contact page with your Razorpay Payment ID or UPI reference for prompt key recovery.",
+            "If a verified technical defect on our platform prevents Pro features from functioning on supported modern browsers (current Chrome, Safari, Edge, or Firefox) and our support team cannot resolve it within 48 hours, we provide a full refund or pass extension upon request via contact@audioslicelab.com."
+          ]
+        },
+        {
+          "heading": "5. Disclaimer of Warranties & Limitation of Liability",
+          "paragraphs": [
+            "Local audio decoding and encoding speed depend on your device memory, browser version, and the codecs inside your source file. Always keep your original audio or video file backed up on your device until you have listened to and verified your downloaded MP3 or WAV output.",
+            "Audio Slice Lab is provided \"as is\" and \"as available\" without warranties of uninterrupted uptime. To the maximum extent permitted by law, Audio Slice Lab’s total liability for any claim relating to the service shall not exceed the amount you paid for an active Pro Pass in the preceding 30 days."
+          ]
+        }
       ]
     },
     {
       "id": "contact",
       "slug": "/contact",
-      "title": "Contact Us",
+      "title": "Contact & Support",
+      "kicker": "Direct Human Support",
+      "lead": "Need help with an audio file, recovering a Pro Pass key, reporting a browser bug, or asking a licensing question? Send us a message below or email contact@audioslicelab.com directly.",
+      "metaDescription": "Contact the Audio Slice Lab team for technical help, Pro Pass key recovery, feature requests, or partnership inquiries.",
       "isContactForm": true,
-      "paragraphs": []
+      "paragraphs": [
+        "Direct Email: contact@audioslicelab.com — Typical response time is within 24 hours (often much faster during Indian & global daytime hours)."
+      ],
+      "sections": [
+        {
+          "heading": "How We Can Help Fastest",
+          "bullets": [
+            "Pro Pass & Payment Help: Include the approximate time of payment or your Razorpay Payment ID (pay_...) so we can re-send your activation key right away.",
+            "Audio or Video File Issues: Let us know your phone/computer type (for example iPhone Safari or Android Chrome) and the file extension (.opus, .m4a, .mov, .mp3) so we can reproduce the issue.",
+            "Feature Suggestions & Partnerships: Tell us what workflow or choreography/creator feature would save you time next."
+          ]
+        }
+      ]
     }
   ],
   "tools": [
@@ -273,9 +586,43 @@
           {
             "q": "Are my private voice recordings uploaded anywhere?",
             "a": "Never. Cutting and MP3 saving happen right inside your browser on your own phone or computer."
+          },
+          {
+            "q": "Can I enter half-seconds like 0:42.5 for tight beat cuts?",
+            "a": "Yes. You can drag directly on the audio waveform or type decimals such as 0:42.5 to align cuts right on a drum beat or breath."
+          },
+          {
+            "q": "Which MP3 bitrate is best for ringtones vs. stage speakers?",
+            "a": "192 kbps is ideal for phone ringtones and everyday sharing, while 320 kbps is recommended whenever your cut song will play over hall or DJ speakers."
           }
         ],
-        "relatedIds": ["medley", "silence", "looper"]
+        "relatedIds": [
+          "medley",
+          "silence",
+          "looper"
+        ],
+        "sections": [
+          {
+            "kicker": "Practical Editing Tips",
+            "heading": "When to Merge Song Parts vs. Save Separate MP3 Clips",
+            "paragraphs": [
+              "Cutting audio in a single pass saves enormous effort whenever a song or recording has unwanted sections in the middle. For dance choreography, school skits, and wedding entries, songs often have a 40-second slow intro, a great first verse, a long instrumental bridge you want to skip, and an energetic final chorus. By adding Range #1 (for example 0:38 to 1:25) and Range #2 (2:15 to 3:02) with Merge Parts into 1 Single MP3 selected, both sections are stitched together with a gentle micro-crossfade so listeners never hear an abrupt click.",
+              "On the other hand, if you recorded a 45-minute band rehearsal, podcast interview, or classroom revision session and want to pull out five important highlights to share on WhatsApp, switching to Save as Separate MP3 Clips exports each timestamp range as its own cleanly numbered MP3 file—plus a single convenient ZIP download."
+            ]
+          },
+          {
+            "kicker": "Precision & Audio Quality",
+            "heading": "Getting Clean Cuts Without Re-Encoding Loss Twice",
+            "paragraphs": [
+              "Whenever you trim an audio file in two or three separate apps, your song gets compressed into MP3 multiple times, making cymbals and vocals sound watery. Cutting and joining all timestamp ranges in one single pass decodes your original audio into studio 32-bit memory once and encodes the final MP3 only at the very end.",
+              "Use the built-in waveform drag selector or type exact mm:ss.d timestamps (such as 1:14.5) and tap Preview on each individual clip to make sure you never slice off the first drum beat or the first syllable of a word."
+            ]
+          }
+        ],
+        "guideIds": [
+          "cut-songs-ringtones-meditation-loops-guide",
+          "sangeet-dance-medley-guide"
+        ]
       }
     },
     {
@@ -326,9 +673,43 @@
           {
             "q": "Can I add a song directly from a downloaded MP4 dance video?",
             "a": "Yes. Drop MP4 videos right alongside MP3 songs in the same dance mix without converting the video first."
+          },
+          {
+            "q": "How many songs can I combine in one dance medley?",
+            "a": "You can mix 2 songs completely free to test transitions and sound quality, and unlock 3, 5, 8, or more songs in a single performance track with Pro Pass."
+          },
+          {
+            "q": "Can I slow down one fast song before adding it to my medley?",
+            "a": "Yes. Open Change Song Speed & Reverb first to create a 0.85x or 0.75x version, or click Mix into Dance Medley straight from the finished result bar without re-uploading."
           }
         ],
-        "relatedIds": ["cutter", "speed", "booster"]
+        "relatedIds": [
+          "cutter",
+          "speed",
+          "booster"
+        ],
+        "sections": [
+          {
+            "kicker": "Choreography Planning",
+            "heading": "How to Build a Crowd-Winning Wedding Sangeet or College Dance Mix",
+            "paragraphs": [
+              "Great group dance medleys keep energy moving by staying between 40 and 65 seconds per song rather than playing full four-minute tracks. Start with a recognizable opening hook so dancers hit the stage confidently, place lyric-heavy storytelling or family playful tracks in the middle, and finish on a high-tempo dhol or chorus climax.",
+              "With Mix Songs for Dance, you can drop MP3 files, iPhone M4A recordings, and even downloaded MP4 dance videos into the same sequence, pick exact start and end timestamps on each song card, and reorder tracks until the pacing feels effortless."
+            ]
+          },
+          {
+            "kicker": "Stage Sound Secrets",
+            "heading": "Why Volume Matching and Crossfade Timing Matter on Big Speakers",
+            "paragraphs": [
+              "The number-one mistake in homemade dance mixes is combining a 1990s film song with a modern bass-heavy release without loudness matching—causing the DJ at the venue to scramble for the volume fader mid-performance. Keeping Auto-Match Volume checked analyzes each trimmed segment and brings quieter tracks up to an even, comfortable stage level automatically.",
+              "For choreography where dancers freeze in a pose before the next song explodes in, select 0.0s Hard Cut or 0.5s Tight Blend. For flowing couples dances, bridal entries, and reception medleys, 1.2s Smooth Crossfade overlaps the outgoing fade with the incoming beat like a live DJ."
+            ]
+          }
+        ],
+        "guideIds": [
+          "sangeet-dance-medley-guide",
+          "karaoke-vocal-removal-guide"
+        ]
       }
     },
     {
@@ -379,9 +760,43 @@
           {
             "q": "What if the WhatsApp voice note is too quiet to hear?",
             "a": "Open our Make Quiet Audio Louder tool next to boost low-volume WhatsApp messages up to 350% louder without crackling."
+          },
+          {
+            "q": "How do I save a WhatsApp voice note onto my iPhone or Android first?",
+            "a": "Press and hold the voice message inside WhatsApp, tap Share (or Forward/Save), choose Save to Files on iPhone or your Downloads folder on Android, and select that file above."
+          },
+          {
+            "q": "Which MP3 bitrate should I pick for spoken WhatsApp messages?",
+            "a": "128 kbps keeps spoken voice notes compact (around 1 MB per minute) with zero noticeable loss in speech clarity, while 192 kbps is great for musical singing notes."
           }
         ],
-        "relatedIds": ["booster", "m4a", "silence"]
+        "relatedIds": [
+          "booster",
+          "m4a",
+          "silence"
+        ],
+        "sections": [
+          {
+            "kicker": "Format Compatibility",
+            "heading": "Why WhatsApp Voice Messages Fail to Open in Other Apps",
+            "paragraphs": [
+              "Whenever someone sends a voice note on WhatsApp, the app compresses speech using the modern Opus codec inside an .opus or .ogg container (and occasionally .waptt on older backups). While Opus sounds remarkably clear over weak mobile signals, legacy car USB players, hospital and legal dictation portals, PowerPoint slides, and many video editors still reject .opus files outright.",
+              "Converting your saved voice note into a standard MP3 file ensures it opens immediately on every Windows PC, Mac, Android phone, iPhone, smart TV, and web upload form without asking the recipient to install extra codec packs."
+            ]
+          },
+          {
+            "kicker": "100% On-Device Privacy",
+            "heading": "Keep Personal Family, Medical, and Work Voice Notes Private",
+            "paragraphs": [
+              "WhatsApp voice messages frequently contain sensitive family conversations, client instructions, doctor advice, or personal song ideas that should never sit on an unknown third-party cloud server. Because Audio Slice Lab decodes .opus audio directly inside your own phone or laptop browser, zero bytes of your voice chat are ever uploaded over the internet.",
+              "You can also trim out accidental pocket noise at the end of a long voice message before saving, or chain your converted MP3 straight into Make Quiet Audio Louder with one tap."
+            ]
+          }
+        ],
+        "guideIds": [
+          "whatsapp-iphone-audio-formats-guide",
+          "fix-quiet-one-ear-recordings-guide"
+        ]
       }
     },
     {
@@ -432,9 +847,43 @@
           {
             "q": "Can I remove vocals from just a 1-minute part of a song for a school or stage audition?",
             "a": "Yes. Switch Audio Range Selection to Custom Time Parts, enter your start and end time, and make a karaoke track of just that section."
+          },
+          {
+            "q": "Can I download uncompressed WAV for professional DAWs or live stage mixers?",
+            "a": "Yes. In the live AI stem mixer you can export either high-bitrate MP3 or lossless studio WAV audio."
+          },
+          {
+            "q": "Tip to save daily AI minutes: should I trim my song first?",
+            "a": "Yes! If you only need a 60-second audition or reel section, switch Audio Range Selection to Custom Time Parts before clicking Separate so it finishes faster and uses only 1 minute of your daily AI allowance."
           }
         ],
-        "relatedIds": ["vocals", "medley", "speed"]
+        "relatedIds": [
+          "vocals",
+          "medley",
+          "speed"
+        ],
+        "sections": [
+          {
+            "kicker": "Studio AI vs. Old Karaoke Filters",
+            "heading": "How Neural Vocal Separation Keeps Full Drums, Bass, and Musical Warmth",
+            "paragraphs": [
+              "Traditional online vocal removers rely on a simple trick called stereo center cancellation—subtracting the left speaker channel from the right channel. Because kick drums, basslines, and snare hits also sit in the center of almost every song, old karaoke filters leave songs sounding thin, underwater, and hollow.",
+              "Audio Slice Lab uses dedicated Studio AI neural separation trained specifically to distinguish human singing timbre from musical instruments. Drums stay punchy, acoustic guitars and strings keep their natural stereo width, and lead vocals lift out cleanly even on dense modern pop, indie, devotional, and Bollywood arrangements."
+            ]
+          },
+          {
+            "kicker": "Singers, Teachers & Performers",
+            "heading": "Using Live Voice % & Music % Sliders for Singing Rehearsals",
+            "paragraphs": [
+              "Once separation completes, both stems load into an interactive real-time mixer right in your browser. Setting Music to 100% and Voice to 0% gives you a pure stage-ready karaoke instrumental track—and you can export either 320 kbps MP3 or lossless WAV.",
+              "If you are learning a tricky melody or teaching school choir students their cue entries, slide Voice to 15% or 20% instead of muting it completely. That leaves a gentle whisper of the original singer underneath full background music so you stay perfectly in key during practice before exporting your 0%-vocal stage version."
+            ]
+          }
+        ],
+        "guideIds": [
+          "karaoke-vocal-removal-guide",
+          "sangeet-dance-medley-guide"
+        ]
       }
     },
     {
@@ -485,9 +934,43 @@
           {
             "q": "How many minutes of AI music removal are free each day?",
             "a": "Every visitor gets 10 free minutes of Studio AI voice and music separation per day with no login, and Pro Pass gives 50 minutes per day."
+          },
+          {
+            "q": "Does vocal isolation work on speeches recorded in halls with background music?",
+            "a": "Yes. Studio AI significantly reduces background songs and PA music behind spoken microphones so speeches, interviews, and announcements become far easier to understand."
+          },
+          {
+            "q": "Can I slow down the isolated vocal afterward to study singing ornamentation?",
+            "a": "Yes. Once your clean vocal track is ready, click the one-tap chain button to send it straight into Change Song Speed & Reverb at 0.75x practice speed."
           }
         ],
-        "relatedIds": ["karaoke", "booster", "silence"]
+        "relatedIds": [
+          "karaoke",
+          "booster",
+          "silence"
+        ],
+        "sections": [
+          {
+            "kicker": "Clean Voice & Acapella Extraction",
+            "heading": "Isolate Singing Vocals for Remixes or Clear Speech Over Loud Music",
+            "paragraphs": [
+              "Whether you are a music producer building a lofi or house remix around an acapella vocal, a lyricist transcribing fast verses, or a video creator rescuing an event clip where background party speakers drowned out someone’s speech, Studio AI separates human vocal frequencies cleanly from drums, synths, and guitars.",
+              "Unlike harsh voice bandpass filters that make speakers sound like a walkie-talkie, neural separation preserves natural breath detail, high-frequency clarity, and vocal warmth."
+            ]
+          },
+          {
+            "kicker": "Background Music Ducking",
+            "heading": "Turn Loud Background Music Down Instead of Muting It Completely",
+            "paragraphs": [
+              "Sometimes muting background music to 0% in a wedding toast, travel vlog, or ceremony video feels too silent, when all you really wanted was for the music to sit politely behind the speaker’s voice.",
+              "Using the live Voice % and Music % sliders after separation, keep Voice at 100% (or boost it up to 130%) and set Music between 15% and 25%. You can scrub anywhere on the timeline to hear the exact balance in real time before downloading your finished MP3 or WAV."
+            ]
+          }
+        ],
+        "guideIds": [
+          "karaoke-vocal-removal-guide",
+          "fix-quiet-one-ear-recordings-guide"
+        ]
       }
     },
     {
@@ -538,9 +1021,43 @@
           {
             "q": "Will my original video file be changed?",
             "a": "No. Your original video stays untouched on your phone or computer."
+          },
+          {
+            "q": "What if a video says it has no audio track?",
+            "a": "Some muted screen recordings or GIF-style MP4 clips contain video frames with zero audio channels. Verify the video plays sound in your device player first."
+          },
+          {
+            "q": "Can I convert several lecture videos to MP3 in one batch?",
+            "a": "Yes. With Pro Pass active, select multiple MP4 or MOV files at once and download all extracted MP3 tracks neatly packaged in a single ZIP."
           }
         ],
-        "relatedIds": ["cutter", "compress", "m4a"]
+        "relatedIds": [
+          "cutter",
+          "compress",
+          "m4a"
+        ],
+        "sections": [
+          {
+            "kicker": "Zero-Upload Speed Advantage",
+            "heading": "Extract Audio from Large MP4 & iPhone MOV Videos Without Waiting on Wi-Fi",
+            "paragraphs": [
+              "A 25-minute recorded lecture, concert clip, or screen recording on a modern phone easily weighs 400 MB to 1.5 GB because 95% of the file size is high-resolution video frames. Uploading a gigabyte of video to a remote server over mobile data wastes data plans and often fails halfway through.",
+              "Audio Slice Lab reads the video file directly from your device storage inside your browser, ignores the heavy video stream, and converts just the stereo audio track into a compact MP3 in seconds—completely offline from cloud upload queues."
+            ]
+          },
+          {
+            "kicker": "Everyday Workflows",
+            "heading": "Listen Offline, Pull Speech Notes, or Grab Dance Practice Tracks",
+            "paragraphs": [
+              "Students regularly extract MP3 audio from recorded Zoom or classroom MP4 videos so they can listen with their phone screen locked during a commute while using a fraction of battery and storage.",
+              "Performers and editors also use Custom Time Parts right inside Video to MP3 to grab a specific 50-second song clip or dialogue quote out of a long event video without opening heavy video editing timelines."
+            ]
+          }
+        ],
+        "guideIds": [
+          "whatsapp-iphone-audio-formats-guide",
+          "compress-audio-for-email-uploads-guide"
+        ]
       }
     },
     {
@@ -591,9 +1108,43 @@
           {
             "q": "Does this work directly on iPhone Safari without installing an app?",
             "a": "Yes. Everything works right inside Safari or Chrome on iPhone, Android, Mac, and Windows."
+          },
+          {
+            "q": "Will converting a low-quality M4A to 320 kbps improve its original recording quality?",
+            "a": "No converter can invent detail that was not captured by the microphone, so 128 kbps or 192 kbps is plenty for voice memos, whereas 320 kbps prevents losing detail from high-quality WAV or FLAC music."
+          },
+          {
+            "q": "Can I remove background silence from my Voice Memo right after converting?",
+            "a": "Yes. Use the workflow bar on your finished result to send your recording directly into Remove Long Pauses or Make Quiet Audio Louder."
           }
         ],
-        "relatedIds": ["opus", "compress", "silence"]
+        "relatedIds": [
+          "opus",
+          "compress",
+          "silence"
+        ],
+        "sections": [
+          {
+            "kicker": "Universal Compatibility",
+            "heading": "Solving Upload Errors with iPhone Voice Memos (.M4A) and Studio WAV Files",
+            "paragraphs": [
+              "Apple devices record Voice Memos in MPEG-4 Audio (.m4a / AAC), while handheld field recorders and digital mixers export uncompressed .wav or lossless .flac files. Even today, university assignment portals, government forms, podcast dashboards, call-center systems, and car stereos routinely display \"Unsupported file format—please upload MP3 only.\"",
+              "Converting M4A, WAV, AAC, or FLAC into a standard Constant Bitrate (CBR) MP3 guarantees universal playback and form acceptance across every operating system."
+            ]
+          },
+          {
+            "kicker": "Choosing the Right Bitrate",
+            "heading": "Matching MP3 Quality to Voice Memos vs. Lossless Music",
+            "paragraphs": [
+              "If your source file is a spoken iPhone Voice Memo, interview, or dictation note, 128 kbps MP3 preserves clean vocal intelligibility while keeping files tiny for email attachments.",
+              "If you are converting uncompressed studio WAV masters or lossless FLAC songs so they play from a USB drive on a car stereo or DJ controller, select 320 kbps to retain crisp high-end cymbals, stereo separation, and deep bass punch."
+            ]
+          }
+        ],
+        "guideIds": [
+          "whatsapp-iphone-audio-formats-guide",
+          "compress-audio-for-email-uploads-guide"
+        ]
       }
     },
     {
@@ -644,9 +1195,43 @@
           {
             "q": "Are personal or office recordings kept private while shrinking?",
             "a": "100%. Everything happens privately inside your browser with zero file uploads."
+          },
+          {
+            "q": "Why did a 50 MB WAV file shrink by 90% with almost no change in sound?",
+            "a": "Uncompressed WAV stores raw studio samples (~10 MB per minute). Modern MP3 compression removes inaudible frequencies efficiently, shrinking files 85%–92% while sounding virtually identical on everyday headphones."
+          },
+          {
+            "q": "What is the maximum recording length that can fit under 5 MB?",
+            "a": "Up to roughly 10–12 minutes of spoken audio fits cleanly under 5 MB while keeping every word easy to understand."
           }
         ],
-        "relatedIds": ["m4a", "silence", "mp4"]
+        "relatedIds": [
+          "m4a",
+          "silence",
+          "mp4"
+        ],
+        "sections": [
+          {
+            "kicker": "Smart Target-Size Math",
+            "heading": "Fit Long Recordings Under Strict 5 MB, 10 MB, or 25 MB Upload Limits",
+            "paragraphs": [
+              "Online visa portals, insurance claim forms, university LMS submission boxes, Discord chats, and corporate email servers enforce strict attachment caps—typically 5 MB, 10 MB, or 25 MB. Guessing audio bitrates manually often leaves you with a 10.4 MB file that still gets rejected.",
+              "Audio Slice Lab measures the exact duration of your recording and calculates the highest safe MP3 bitrate (with container overhead margin built in) so your exported file lands reliably underneath your chosen megabyte ceiling on the first try."
+            ]
+          },
+          {
+            "kicker": "Clarity Optimization",
+            "heading": "How to Keep Long Voice Recordings Crisp at Very Small File Sizes",
+            "paragraphs": [
+              "A 5-minute WAV song (~50 MB) fits comfortably under 10 MB at high stereo music bitrates. When compressing a 40-minute spoken meeting or lecture under 5 MB or 10 MB, speech remains remarkably clear because human voice sits in a focused midrange frequency band.",
+              "For an extra clarity boost on long interviews, run Remove Long Pauses first—cutting out 25% of empty dead air shortens the total duration, allowing the size compressor to allocate higher audio quality to every spoken minute."
+            ]
+          }
+        ],
+        "guideIds": [
+          "compress-audio-for-email-uploads-guide",
+          "whatsapp-iphone-audio-formats-guide"
+        ]
       }
     },
     {
@@ -697,9 +1282,43 @@
           {
             "q": "What if sound only plays in one side of my earphones?",
             "a": "Open our Fix One-Ear Sound tool to make single-sided recordings play evenly in both ears."
+          },
+          {
+            "q": "Will boosting volume also make background fan or AC hum slightly louder?",
+            "a": "Yes—any volume booster raises all sound captured by the mic. Pick 250% first and use the built-in 8-second sample preview button to verify speech sounds natural before downloading."
+          },
+          {
+            "q": "Can I boost just one quiet speaker section inside an audio file?",
+            "a": "Yes. Switch Audio Range Selection to Custom Time Parts to boost and export just the specific timestamp range you need."
           }
         ],
-        "relatedIds": ["mono", "opus", "silence"]
+        "relatedIds": [
+          "mono",
+          "opus",
+          "silence"
+        ],
+        "sections": [
+          {
+            "kicker": "Clean Loudness Without Distortion",
+            "heading": "Why Soft-Peak Protection Beats Naive Volume Sliders",
+            "paragraphs": [
+              "When someone records a professor from ten rows back or whispers into a phone mic late at night, the average speech volume is very low—yet occasional coughs, table taps, or laughs still spike loud. Ordinary volume boosters multiply every sample blindly, causing loud syllables and background bumps to slam past digital 0 dB and turn into harsh, unlistenable static.",
+              "Audio Slice Lab pairs clean linear gain (150%, 250%, or 350%) with smooth peak limiting so quiet words rise dramatically in volume while sudden loud peaks are gently rounded instead of crackling."
+            ]
+          },
+          {
+            "kicker": "Choosing Your Boost Level",
+            "heading": "When to Pick 150%, 250%, or 350% Loudness",
+            "paragraphs": [
+              "Use 150% (+3.5 dB) for music tracks, podcasts, or older songs that only feel slightly quieter than modern playlists. Choose 250% (+8.0 dB) for typical classroom lectures, Zoom meetings, and quiet WhatsApp voice messages.",
+              "Reserve 350% (+10.9 dB) for distant tabletop microphones or faint hallway recordings where voices are barely audible even with your phone or laptop volume turned all the way up to 100%."
+            ]
+          }
+        ],
+        "guideIds": [
+          "fix-quiet-one-ear-recordings-guide",
+          "whatsapp-iphone-audio-formats-guide"
+        ]
       }
     },
     {
@@ -750,9 +1369,43 @@
           {
             "q": "Can I also play the lecture faster after removing pauses?",
             "a": "Yes. After cutting long pauses, open Change Song Speed & Reverb and pick 1.25x for even faster exam revision."
+          },
+          {
+            "q": "Can I preview how tight the pause removal sounds before converting a 1-hour file?",
+            "a": "Yes. Click Hear 8s Sample inside the tool controls to audition your chosen preset instantly before running the full recording."
+          },
+          {
+            "q": "Does removing silence also make the downloaded MP3 smaller in megabytes?",
+            "a": "Yes—removing 25% of silent time directly reduces your final MP3 file size by roughly 25% at the exact same audio quality."
           }
         ],
-        "relatedIds": ["booster", "speed", "compress"]
+        "relatedIds": [
+          "booster",
+          "speed",
+          "compress"
+        ],
+        "sections": [
+          {
+            "kicker": "Natural Speech Pacing",
+            "heading": "Save Hours of Study and Editing Time Without Rushed Voices",
+            "paragraphs": [
+              "Speeding a lecture up to 2.0x makes complex technical explanations exhausting to follow, yet most 60-minute classes, board meetings, and raw voiceover takes contain 12 to 20 minutes of pure dead air while slides change, code compiles, or speakers gather their thoughts.",
+              "Remove Long Pauses detects quiet stretches automatically and stitches spoken sentences together with tiny natural breath cushions—shortening a one-hour recording down to ~42 focused minutes while keeping the speaker’s normal, relaxed voice tone."
+            ]
+          },
+          {
+            "kicker": "Preset Guide",
+            "heading": "Picking Tight (0.7s+), Natural (1.2s+), or Conservative (2.2s+)",
+            "paragraphs": [
+              "Natural (1.2s+) is the sweet spot for university lectures, sermons, and interview recordings: normal comma and sentence breaths stay untouched while awkward multi-second gaps vanish.",
+              "Pick Tight (0.7s+) for energetic YouTube voiceovers, reels narration, and rapid exam revision, or Conservative (2.2s+) when editing music rehearsals and group discussions where dramatic pauses should remain intact."
+            ]
+          }
+        ],
+        "guideIds": [
+          "fix-quiet-one-ear-recordings-guide",
+          "compress-audio-for-email-uploads-guide"
+        ]
       }
     },
     {
@@ -803,9 +1456,42 @@
           {
             "q": "Is my recording kept private?",
             "a": "Yes. Everything runs privately inside your browser with no file upload."
+          },
+          {
+            "q": "Does fixing one-ear sound add any echo or delay between left and right ears?",
+            "a": "Zero delay. Both earphones receive perfectly sample-aligned audio so voices sit cleanly in the center without hollow phasing."
+          },
+          {
+            "q": "Can I also make the recording louder if the single mic was quiet?",
+            "a": "Yes—after fixing one-ear balance, tap Make Quiet Audio Louder right on the result bar to boost overall volume without re-uploading."
           }
         ],
-        "relatedIds": ["booster", "mp4", "m4a"]
+        "relatedIds": [
+          "booster",
+          "mp4",
+          "m4a"
+        ],
+        "sections": [
+          {
+            "kicker": "Why One-Ear Audio Happens",
+            "heading": "Fixing Collar Mics, Wireless Receivers, and Dual-Channel Phone Adapters",
+            "paragraphs": [
+              "Plug a single lapel mic, TRS/TRRS adapter, DJI/Rode wireless receiver, or USB audio interface into a phone or camera set to stereo, and the device records your voice onto Channel 1 (Left Ear) while recording pure digital silence onto Channel 2 (Right Ear). On laptop speakers you barely notice—until listeners put on AirPods or headphones and feel uncomfortable hearing sound in only one ear.",
+              "Fix One-Ear Sound inspects the energy in both channels automatically. When one side is silent or near-silent, it copies the clean active channel evenly to both ears at 100% full loudness; when both channels have uneven stereo content, it balances them cleanly into centered dual-ear sound."
+            ]
+          },
+          {
+            "kicker": "Video & Podcast Ready",
+            "heading": "Repair MP4 / MOV Video Soundtracks in Seconds",
+            "paragraphs": [
+              "If you already filmed an entire interview or tutorial video on your iPhone or camera with one-sided audio, drop the MP4 or MOV file straight into this tool. You will get a clean, balanced two-ear MP3 or audio track in seconds that drops right back onto your mobile or desktop video timeline aligned from 0:00."
+            ]
+          }
+        ],
+        "guideIds": [
+          "fix-quiet-one-ear-recordings-guide",
+          "whatsapp-iphone-audio-formats-guide"
+        ]
       }
     },
     {
@@ -856,9 +1542,42 @@
           {
             "q": "Are my songs uploaded or saved anywhere?",
             "a": "No. Speed and reverb processing happen privately inside your browser."
+          },
+          {
+            "q": "Can I hear an 8-second preview of Slowed + Reverb before exporting the full song?",
+            "a": "Yes. Load your song and click Hear 8s Sample in the preset card to listen to the exact speed and reverb blend right away."
+          },
+          {
+            "q": "Which bitrate should I choose for a Slowed + Reverb music track?",
+            "a": "Pick 192 kbps or 320 kbps so the stereo reverb tail and deep bass frequencies stay smooth and rich."
           }
         ],
-        "relatedIds": ["medley", "looper", "cutter"]
+        "relatedIds": [
+          "medley",
+          "looper",
+          "cutter"
+        ],
+        "sections": [
+          {
+            "kicker": "Two Distinct Creative Modes",
+            "heading": "Dance & Music Practice Speed vs. Aesthetic Slowed + Reverb Mixes",
+            "paragraphs": [
+              "Dancers, guitarists, and vocalists learning intricate fast choreography or rapid musical runs use 0.75x Rehearsal mode (with reverb at 0) to practice every step cleanly before stepping back up to 1.0x performance tempo—saving a permanent MP3 they can play on any Bluetooth speaker at rehearsal.",
+              "Music fans and video editors choose 0.85x + Studio Reverb to give songs that warm, late-night cassette tape pitch drop paired with smooth stereo hall ambience—ideal for travel montages, study playlists, and atmospheric background audio."
+            ]
+          },
+          {
+            "kicker": "Fast Spoken Review",
+            "heading": "Create Permanent 1.25x or 1.50x Lecture MP3s for Any Player",
+            "paragraphs": [
+              "Car USB players, simple MP3 players, and many embedded school portals lack a playback speed button. Exporting a 1.25x Brisk or 1.50x Rapid MP3 lets you review long audiobooks, voice notes, and recorded classes faster on any device."
+            ]
+          }
+        ],
+        "guideIds": [
+          "cut-songs-ringtones-meditation-loops-guide",
+          "sangeet-dance-medley-guide"
+        ]
       }
     },
     {
@@ -909,10 +1628,344 @@
           {
             "q": "How can I make 108 mantra repeats?",
             "a": "Download a 10x or 15x MP3 first, then drop that new MP3 right back in and repeat it again (for example 10x followed by 11x gives 110 continuous chants)."
+          },
+          {
+            "q": "How do I avoid an awkward pause between each repeat?",
+            "a": "Use Custom Time Parts to trim out any silent tail at the very end of your clip before looping—our engine then applies a smooth micro-fade across every repeat seam."
+          },
+          {
+            "q": "Does repeating a clip 10 times take 10 times longer to upload?",
+            "a": "There is zero upload at all—your file is read once in your browser RAM and multiplied locally in just a few seconds."
           }
         ],
-        "relatedIds": ["cutter", "medley", "speed"]
+        "relatedIds": [
+          "cutter",
+          "medley",
+          "speed"
+        ],
+        "sections": [
+          {
+            "kicker": "Seamless Continuous Playback",
+            "heading": "Why Pre-Looped MP3s Beat Pressing Repeat on Bluetooth Speakers & TVs",
+            "paragraphs": [
+              "Most smart TVs, Bluetooth speakers, temple/prayer players, slideshow apps, and event soundboards pause for half a second of silence every time an audio file finishes and restarts—breaking the concentration of meditation chants, yoga breath timers, baby sleep sounds, or background store music.",
+              "Repeat Song or Mantra trims your exact favorite section (or full clip) and joins 2x, 3x, 5x, 10x, or 15x repeats internally in memory with smooth boundary micro-fades, producing one continuous MP3 file that plays without a single hiccup on any device."
+            ]
+          },
+          {
+            "kicker": "Creators & Devotional Chants",
+            "heading": "Extending Short 15-Second Beats for Reels, YouTube & Prayer Sessions",
+            "paragraphs": [
+              "Found a 12-second instrumental loop or recorded a single clean recitation of a devotional shloka or mantra? Trim out any extra silence at the start and end using Custom Time Parts so the beat lines up cleanly, pick 10x or 15x repeats, and export a ready-to-use multi-minute soundtrack in seconds."
+            ]
+          }
+        ],
+        "guideIds": [
+          "cut-songs-ringtones-meditation-loops-guide",
+          "sangeet-dance-medley-guide"
+        ]
       }
+    }
+  ],
+  "guides": [
+    {
+      "id": "sangeet-dance-medley-guide",
+      "slug": "/sangeet-dance-medley-guide",
+      "category": "Choreography & Mixing",
+      "readTime": "6 min read",
+      "shortTitle": "Wedding Sangeet & Dance Medley Guide",
+      "title": "How to Plan, Cut, and Mix a Smooth Wedding Sangeet or Stage Dance Medley",
+      "subtitle": "A practical step-by-step guide for families, college teams, and choreographers on song order, 45-second hook timing, volume matching, and DJ transitions.",
+      "metaDescription": "Learn how to plan, trim, volume-match, and crossfade multiple songs into a professional wedding Sangeet, annual day, or college dance medley on phone or laptop.",
+      "relatedToolIds": [
+        "medley",
+        "cutter",
+        "karaoke",
+        "speed"
+      ],
+      "sections": [
+        {
+          "heading": "Why Homemade Dance Medleys Often Go Wrong on Venue Speakers",
+          "paragraphs": [
+            "Anyone who has attended a wedding Sangeet, school annual day, or college cultural fest has seen the same nerve-wracking moment: the dancers walk onto the stage in formation, Song #1 plays loud and clear, and then—right as Song #2 begins—there is three seconds of awkward dead silence followed by music that is half as loud as the first track. Dancers lose the beat, the sound operator scrambles for the mixer fader, and weeks of evening practice lose their magic.",
+            "Professional choreographers avoid those hiccups by following four simple audio rules before the first dress rehearsal: keeping individual song segments punchy, trimming right on musical downbeats, matching loudness across decades of recordings, and choosing the right transition style for each formation change. You do not need complex DJ software or a laptop DAW to get all four right—you can prepare a stage-ready master MP3 in ten minutes from your phone or computer."
+          ]
+        },
+        {
+          "heading": "Step 1: Structure Your Song Order and Keep Clips Between 40 and 60 Seconds",
+          "paragraphs": [
+            "Audience energy peaks when a medley moves briskly from hook to hook. Playing two minutes of a single song on stage feels much longer to performers than it does in headphones. For a classic 3-to-4-minute family Sangeet or group performance, four or five songs trimmed to 45–55 seconds each creates effortless momentum.",
+            "Use a proven four-part arc when arranging your playlist: open with an unmistakable 10-second instrumental or vocal intro so dancers hit their marks cleanly; place playful, lyric-driven storytelling songs in slots two and three where cousins, parents, or couples interact; optionally drop in a brief 20-second dramatic or retro throwback twist; and close with an unmistakable high-tempo dhol or chorus finale so everyone exits on applause."
+          ],
+          "bullets": [
+            "Solo or couple bridal/groom entry: 2 to 3 songs (total 1 min 45 sec to 2 min 30 sec).",
+            "Cousins, friends, or college group performance: 4 to 6 songs (total 3 min to 4 min 15 sec).",
+            "Grand family finale mashup: 6 to 8 short 35-second hooks with tight 0.5-second transitions."
+          ]
+        },
+        {
+          "heading": "Step 2: Find Exact Start and End Beats Without Cutting Off Lyrics",
+          "paragraphs": [
+            "Before combining songs, listen to where each chorus naturally resolves. Cutting a song right in the middle of a singer’s sustained note sounds jarring no matter how much crossfade you apply. Instead, start each clip either four beats (one musical bar) before the main lyrics enter, or right on a clean drum fill, and end right as a chorus line finishes on beat four.",
+            "Inside Mix Songs for Dance on Audio Slice Lab, every song card has its own Start, End, and instant Preview button. Type your rough start and end times (such as 0:42 to 1:34), press Preview to audition the entry and exit, and nudge the timestamp by half a second (like 0:41.5) if the first drum hit feels clipped. If one single song has an unwanted slow rap verse in the middle that you want to skip first, open Cut & Join Song Parts to stitch that song’s intro and final chorus together, then send it straight into your Dance Medley."
+          ]
+        },
+        {
+          "heading": "Step 3: Choose Between Hard Cuts (0.0s) and Smooth DJ Crossfades (0.5s – 1.2s)",
+          "paragraphs": [
+            "Not every dance transition wants a long overlap. Match your crossfade setting to what the dancers’ feet and formations are doing on stage:",
+            "Pick 0.0s Hard Cut when your choreography has a dramatic blackout pose, a prop reveal, or a sudden comedic switch from a slow romantic violin into a heavy bhangra beat. Pick 0.5s Tight Blend for fast hip-hop, Bollywood, and college fest routines where dancers swap front-row positions over two beats without losing tempo. Pick 1.2s Smooth Crossfade for graceful bridal entries, waltz/couple medleys, and reception background mixes where one melody should melt gently into the next."
+          ]
+        },
+        {
+          "heading": "Step 4: Always Enable Volume Matching and Export at 320 kbps",
+          "paragraphs": [
+            "Songs mastered in the 1990s and early 2000s were recorded 6 to 10 decibels quieter than modern streaming releases. Keeping Auto-Match Volume Across All Songs enabled measures the real perceived loudness of every trimmed clip and brings quieter classics up to match modern tracks while preventing distortion on heavy bass hits.",
+            "Finally, always select 320 kbps MP3 quality in the right-hand panel before downloading your final performance track. Banquet hall subwoofers and line-array speakers reveal fuzzy compression artifacts immediately on low-bitrate 96 or 128 kbps rips. Save two backup copies of your finished 320 kbps MP3—one on WhatsApp/Files on two performers’ phones and one on a clean USB drive for the venue DJ—and use Change Song Speed & Reverb (0.75x Rehearsal mode) if beginners in the family want a slower practice track for the first two rehearsals."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "karaoke-vocal-removal-guide",
+      "slug": "/karaoke-vocal-removal-guide",
+      "category": "AI Vocals & Singing",
+      "readTime": "6 min read",
+      "shortTitle": "AI Karaoke & Vocal Separation Guide",
+      "title": "Complete Guide to Clean AI Vocal Removal, Karaoke Tracks & Singing Practice",
+      "subtitle": "Understand why Studio AI neural separation sounds worlds cleaner than classic karaoke filters, plus how singers use 15% guide-vocal mixes and acapella stems.",
+      "metaDescription": "Learn how AI vocal removal creates studio-quality karaoke instrumentals and isolated acapella vocals while preserving full drums, bass, and stereo warmth.",
+      "relatedToolIds": [
+        "karaoke",
+        "vocals",
+        "speed",
+        "cutter"
+      ],
+      "sections": [
+        {
+          "heading": "Why Old-School Karaoke Makers Ruined Drums and Bass",
+          "paragraphs": [
+            "For decades, hardware karaoke buttons and basic browser vocal removers used a shortcut known as stereo phase cancellation (Left minus Right). Because lead vocals are usually panned dead center between the left and right speakers, subtracting one stereo channel from the other erases whatever sits identically in the middle.",
+            "Unfortunately, three other critical elements also sit dead center in almost every commercial song: the kick drum, the bass guitar or 808 sub-bass, and the snare drum—while stereo vocal reverb tails sit wide on the left and right. Phase cancellation therefore wiped out the song’s rhythm section while leaving ghostly metallic vocal echoes behind, and failed completely on mono or older archival recordings."
+          ]
+        },
+        {
+          "heading": "How Neural Studio AI Separates Voice from Instruments",
+          "paragraphs": [
+            "Modern neural stem separation works completely differently. Instead of blindly subtracting left and right channels, our Studio AI spectrogram network analyzes the harmonic texture, formant patterns, vibrato, and transient shapes across time and frequency—much like a trained human ear picking out a singer inside a crowded band.",
+            "Because the AI identifies vocal energy directly rather than deleting the center channel, kick drums keep their deep chest thump, basslines remain intact, acoustic guitars retain their natural room warmth, and even mono recordings or phone videos separate cleanly into two independent stems: pure Vocal and pure Instrumental Music."
+          ]
+        },
+        {
+          "heading": "The 15% Guide-Vocal Trick Used by Singers and Choir Coaches",
+          "paragraphs": [
+            "Jumping straight from singing along with the full original track to a 0%-vocal karaoke backing track catches many singers off guard—especially on songs with long instrumental intros, syncopated off-beat entries, or key modulations in the final chorus.",
+            "After Studio AI separates your song on Remove Voice from Song, use the live two-stem mixer before downloading: export one rehearsal MP3 with Music at 100% and Voice at 15%–20%, and a second stage MP3 with Music at 100% and Voice at 0%. Practicing with a soft 15% guide vocal lets you lock in breath timing and pitch intervals effortlessly while hearing your own voice clearly out front, making the switch to the 0% stage track stress-free."
+          ]
+        },
+        {
+          "heading": "Isolating Clean Vocals for Remixes, Speeches, and Lyric Study",
+          "paragraphs": [
+            "Flipping the sliders—setting Voice to 100% and Music to 0% inside Remove Music from Song—unlocks equally practical workflows beyond karaoke:",
+            "Music producers extract clean acapella vocals from classic or indie tracks to build lofi beats, house remixes, and mashup transitions. Language learners and classical/playback singing students isolate fast vocal runs—and chain the isolated vocal into Change Song Speed & Reverb at 0.75x—to hear every syllable and micro-ornament without instruments masking subtle notes. Video editors also use partial music reduction (Voice 100%, Music 20%) to rescue wedding speeches, street interviews, and vlogs recorded near loud venue speakers."
+          ]
+        },
+        {
+          "heading": "Best Source Files and Saving Your Daily AI Allowance",
+          "paragraphs": [
+            "Like any studio tool, cleaner input produces cleaner stems. Whenever possible, start with an original 192–320 kbps MP3, M4A, FLAC, WAV, or direct MP4 video rather than a screen-recording played out loud through laptop speakers into a phone mic.",
+            "To get the fastest results and stretch your daily Studio AI allowance (10 free minutes every day, or 50 minutes per day with Pro Pass), switch Audio Range Selection to Custom Time Parts before clicking Separate whenever you only need a 60-to-90-second audition chorus or reel hook. You can export your finished mix as a 320 kbps MP3 for instant phone playback or uncompressed WAV for importing into Logic, Ableton, FL Studio, Premiere, or Final Cut."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "whatsapp-iphone-audio-formats-guide",
+      "slug": "/whatsapp-iphone-audio-formats-guide",
+      "category": "Audio Formats & Conversion",
+      "readTime": "5 min read",
+      "shortTitle": "OPUS, M4A, WAV & MP3 Formats Guide",
+      "title": "Audio Formats Explained Simply: WhatsApp OPUS, iPhone M4A, WAV, FLAC & MP3",
+      "subtitle": "When to use each audio format, why WhatsApp and iPhones save files that other apps reject, and how to pick between 128, 192, and 320 kbps MP3.",
+      "metaDescription": "Plain-English comparison of OPUS, M4A, WAV, FLAC, MP4, and MP3 audio formats—learn file sizes per minute, compatibility, and which bitrate to choose.",
+      "relatedToolIds": [
+        "opus",
+        "m4a",
+        "mp4",
+        "compress"
+      ],
+      "sections": [
+        {
+          "heading": "Why Every App Seems to Save a Different Audio Extension",
+          "paragraphs": [
+            "Record a voice message on WhatsApp and you get an .opus file. Record a memo on an iPhone and you get an .m4a file. Export a track from a field recorder or studio mixer and you get a massive .wav file. Download a clip from a messaging group and it arrives as an .mp4 or .mov video. Then, the moment you try to upload that recording to an office portal, attach it to a college assignment, drop it into an older editing program, or plug a USB stick into a car stereo, you hit an \"Unsupported audio format\" error.",
+            "Each format was engineered for a different priority—saving mobile data, preserving raw studio waveforms, or working inside one company’s ecosystem—while MP3 remains the single universal audio language accepted virtually everywhere."
+          ]
+        },
+        {
+          "heading": "Quick Comparison of Everyday Audio Formats",
+          "bullets": [
+            "OPUS (.opus / .ogg / .waptt): Created for ultra-clear real-time voice over weak mobile networks (used by WhatsApp, Telegram, and Discord). Tiny file size (~0.25 MB/min for speech), but poorly supported by older desktop apps, car stereos, and web upload portals.",
+            "M4A / AAC (.m4a): Apple’s default format for iPhone Voice Memos and iTunes audio (~0.8–1.5 MB/min). Great sound quality on Apple devices, but frequently blocked by strict Windows, government, and HR form validators that only whitelist .mp3.",
+            "WAV (.wav): Uncompressed studio PCM audio (~10.1 MB per stereo minute at 44.1 kHz). Zero compression loss—ideal while actively mixing in studio software—but 7x to 10x too heavy for email, WhatsApp, or web forms.",
+            "FLAC (.flac): Lossless compressed archival music (~5–6 MB/min). Preserves 100% of studio WAV quality at roughly half the size, though Apple Music/older car USB systems often require converting FLAC to MP3 or WAV.",
+            "MP3 (.mp3): Universal compatibility across every phone, browser, smart TV, car stereo, DJ deck, and upload form on earth, with flexible sizes from ~1.0 MB/min (128 kbps) to ~2.4 MB/min (320 kbps)."
+          ]
+        },
+        {
+          "heading": "How to Choose Between 128 kbps, 192 kbps, and 320 kbps MP3",
+          "paragraphs": [
+            "Bitrate simply measures how much data is used to store each second of sound (kilobits per second). Picking the right number prevents wasting storage on voice notes while protecting music detail on big speakers:",
+            "Choose 128 kbps (~1.0 MB per minute) for spoken human voice—WhatsApp voice notes, iPhone Voice Memos, university lectures, meetings, and podcasts. Spoken voice contains very little ultra-high cymbal energy, so 128 kbps sounds crisp and keeps files effortless to email. Choose 192 kbps (~1.4 MB per minute) as the everyday balanced default for songs, video soundtracks, and ringtones listened to on phones and earbuds. Choose 320 kbps (~2.4 MB per minute)—the maximum MP3 standard—whenever you are exporting a wedding Sangeet medley, karaoke stage backing track, or FLAC/WAV music library for large speakers."
+          ]
+        },
+        {
+          "heading": "Why Converting Locally in Your Browser Protects Both Quality and Privacy",
+          "paragraphs": [
+            "Traditional cloud file converters upload your private voice recording to a remote queue, transcode it with generic low-priority settings, and leave a temporary download link exposed on a server. Converting inside Audio Slice Lab decodes OPUS, M4A, WAV, FLAC, and MP4/MOV containers right in your browser memory—so private voice chats and unpublished demos stay 100% on your own device and finish in seconds even on slow Wi-Fi."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fix-quiet-one-ear-recordings-guide",
+      "slug": "/fix-quiet-one-ear-recordings-guide",
+      "category": "Voice & Lecture Repair",
+      "readTime": "6 min read",
+      "shortTitle": "Fix Quiet & One-Ear Recordings Guide",
+      "title": "How to Rescue Quiet Lectures, Distant Voice Memos, and One-Ear Recordings",
+      "subtitle": "Practical step-by-step repair workflow for faint classroom audio, single-sided lapel microphones, and hour-long recordings filled with empty pauses.",
+      "metaDescription": "Learn how to fix audio playing in only one earphone, boost quiet lecture or interview recordings without crackling, and strip long silent pauses.",
+      "relatedToolIds": [
+        "mono",
+        "booster",
+        "silence",
+        "opus"
+      ],
+      "sections": [
+        {
+          "heading": "Three Very Common Phone & Microphone Recording Headaches",
+          "paragraphs": [
+            "Important real-world recordings rarely happen inside a soundproof studio. A student sets an iPhone on a desk twenty feet from a whiteboard; a creator plugs a wireless collar mic into a phone adapter and realizes afterward that their voice only plays in the left AirPod; a researcher receives a 50-minute interview where half the recording is silent pauses and faint speech.",
+            "Fortunately, all three issues are mechanical gain, channel-routing, or timing problems that can be repaired cleanly in under a minute when fixed in the right order."
+          ]
+        },
+        {
+          "heading": "Problem 1: Sound Playing in Only the Left or Right Earphone",
+          "paragraphs": [
+            "Why does one-sided audio happen so often? A single microphone capsule is naturally mono (one signal), whereas camera inputs and phone adapters often record a 2-channel stereo track—placing Microphone 1 onto the Left channel and leaving Microphone 2 (Right channel) completely silent unless a second transmitter is paired.",
+            "If you use a naive stereo-to-mono converter that simply averages `(Left + Right) / 2`, mixing full voice on the left with 0% silence on the right cuts your volume in half (-6 dB)! Audio Slice Lab’s Fix One-Ear Sound tool measures the energy on each side first, detects when one channel is dead air, and duplicates the active voice channel cleanly across both ears at full volume with zero phase echo."
+          ]
+        },
+        {
+          "heading": "Problem 2: Quiet Voices That Still Crackle When Boosted Elsewhere",
+          "paragraphs": [
+            "When a speaker stands far from the microphone, average speech sits very quiet, but nearby noises—a pen clicking on the desk, a cough, or setting the phone down—still create tall waveform spikes. Turning volume up by 300% in basic editors pushes those spikes past digital maximum, creating harsh buzzing distortion.",
+            "Inside Make Quiet Audio Louder, start with 250% (+8 dB) for quiet classroom lectures and WhatsApp voice notes, or 350% (+10.9 dB) for very distant speakers. Built-in peak protection keeps loud thumps and laughs smoothly controlled while lifting quiet spoken sentences into comfortable listening range. Always tap Hear 8s Sample to audition the result on headphones before saving."
+          ]
+        },
+        {
+          "heading": "Problem 3: Hour-Long Class & Meeting Recordings Full of Dead Air",
+          "paragraphs": [
+            "During live classes, coding walkthroughs, and committee meetings, speakers regularly pause for 3 to 15 seconds while writing notes or switching slides. Across an hour, those empty gaps add up to 15–20 wasted minutes.",
+            "Running Remove Long Pauses on the Natural (1.2s+) preset trims out multi-second dead air while leaving normal human breathing spaces between phrases untouched—so revision feels focused without making the speaker sound artificially sped up."
+          ]
+        },
+        {
+          "heading": "The Ideal 60-Second Repair Order (Zero Re-Uploading)",
+          "bullets": [
+            "Step 1 — Fix Both Ears first (if sound is only in one side of your headphones) using Fix One-Ear Sound.",
+            "Step 2 — Tap the one-click chain pill on the result card to send the balanced audio straight into Make Quiet Audio Louder (250%).",
+            "Step 3 — If it is a long study or meeting recording, chain once more into Remove Long Pauses (Natural 1.2s+) and save your clean 128 kbps MP3."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "compress-audio-for-email-uploads-guide",
+      "slug": "/compress-audio-for-email-uploads-guide",
+      "category": "File Size & Sharing",
+      "readTime": "5 min read",
+      "shortTitle": "Shrink Audio for Email & Portals Guide",
+      "title": "How to Shrink Large Audio Files for Email, WhatsApp, Discord & Upload Portals",
+      "subtitle": "Understand exact megabyte-per-minute audio math and how to fit 10-to-45-minute recordings under strict 5 MB, 10 MB, or 25 MB upload limits without losing clarity.",
+      "metaDescription": "Learn how audio file size works and how to compress large WAV, M4A, and MP3 recordings under 5 MB, 10 MB, or 25 MB while keeping speech and music clear.",
+      "relatedToolIds": [
+        "compress",
+        "silence",
+        "m4a",
+        "mp4"
+      ],
+      "sections": [
+        {
+          "heading": "Why Audio Files Suddenly Become Too Large to Send",
+          "paragraphs": [
+            "Nothing is more frustrating than finishing an important voice recording, legal statement, music demo, or podcast clip only to watch an online portal, Discord server, or email attachment bar reject it with \"File exceeds maximum allowed size (5 MB / 10 MB / 25 MB).\"",
+            "Usually the culprit is an uncompressed or high-bitrate source format: a 6-minute stereo WAV recording from a recorder or editing app weighs over 60 MB, and a 20-minute high-bitrate M4A or 320 kbps MP3 easily crosses 35–48 MB—even when the recording is just one person speaking."
+          ]
+        },
+        {
+          "heading": "Simple Audio Size Math: How Many Megabytes Should 1 Minute Take?",
+          "paragraphs": [
+            "Audio file size depends on only two numbers: **Duration (seconds)** multiplied by **Bitrate (kilobits per second)**, divided by 8. Video resolution, album cover dimensions, or filename length have almost nothing to do with raw audio size once converted to clean MP3:",
+            "Uncompressed WAV (1,411 kbps) uses ~10.1 MB per minute. High-resolution 320 kbps MP3 uses ~2.4 MB per minute. Balanced 192 kbps MP3 uses ~1.4 MB per minute. Standard speech 128 kbps MP3 uses ~0.95 MB per minute. Compact speech bitrates (48–64 kbps) use just ~0.36–0.48 MB per minute while keeping spoken words completely intelligible."
+          ]
+        },
+        {
+          "heading": "Matching Your File Limit to Email, Portals, Discord, and WhatsApp",
+          "bullets": [
+            "Under 5 MB Target: Best for strict government, university, HR, insurance, and scholarship web forms. Comfortably holds ~3.5 minutes of high-quality music or 10+ minutes of clear spoken voice.",
+            "Under 10 MB Target: Best for standard Discord free uploads, older corporate Outlook/webmail servers, and customer-support ticket attachments. Holds ~7 minutes of rich stereo music or 20+ minutes of clear speech.",
+            "Under 25 MB Target: Best for Gmail/Yahoo attachments and long lecture or interview archives—fitting ~17 minutes of music or 45+ minutes of spoken audio."
+          ]
+        },
+        {
+          "heading": "Pro Tip: Combine Pause Removal + Target Compression for Long Interviews",
+          "paragraphs": [
+            "Because file size scales directly with duration, trimming away unneeded minutes before compressing gives every remaining word a higher bitrate budget. If a 35-minute meeting recording has 5 minutes of pre-meeting chatter at the beginning and 8 minutes of silent pauses throughout, running Remove Long Pauses (or trimming start/end times) drops the recording down to 22 minutes first—so Make Audio File Smaller can use a noticeably richer bitrate and still land safely below your 5 MB or 10 MB limit."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cut-songs-ringtones-meditation-loops-guide",
+      "slug": "/cut-songs-ringtones-meditation-loops-guide",
+      "category": "Ringtones, Loops & Edits",
+      "readTime": "5 min read",
+      "shortTitle": "Ringtones, Loops & Slowed Edits Guide",
+      "title": "How to Make Clean Phone Ringtones, Seamless Mantra Loops & Slowed + Reverb Songs",
+      "subtitle": "Practical timing, fade, and loop tips for crafting 28-second ringtones, gapless 108-chant meditation tracks, and atmospheric Slowed + Reverb audio.",
+      "metaDescription": "Step-by-step guide to cutting 28-second phone ringtones, creating click-free devotional mantra or beat loops, and making Slowed + Reverb songs online.",
+      "relatedToolIds": [
+        "cutter",
+        "looper",
+        "speed",
+        "mp4"
+      ],
+      "sections": [
+        {
+          "heading": "1. Crafting a 28-Second Phone Ringtone That Starts Loud and Clean",
+          "paragraphs": [
+            "Most incoming phone calls ring for 25 to 30 seconds before going to voicemail. If you set a full four-minute song as your ringtone, your phone plays the quiet 20-second ambient intro every time someone calls—meaning you miss calls in noisy rooms and never even hear your favorite chorus!",
+            "Open Cut & Join Song Parts, load your song (or extract it straight from an MP4 video), and drag the waveform selection directly onto the 26-to-29-second main chorus or instrumental drop. Start right on the first strong melody note rather than quiet intro air, preview the loop in your browser, and export at 192 kbps MP3 for crisp playback on tiny phone speakers."
+          ]
+        },
+        {
+          "heading": "2. Creating Gapless Devotional Mantra, Prayer & Meditation Loops",
+          "paragraphs": [
+            "Families playing morning mantras, yoga instructors running breathwork sessions, and creators setting background music on smart TVs or Bluetooth speakers all run into the same annoyance: pressing \"Repeat 1\" on most speakers inserts a jarring half-second gap of silence (or a loud click) every time a short 20-second audio clip restarts.",
+            "To build a truly continuous prayer or meditation MP3, open Repeat Song or Mantra, switch to Custom Time Parts if your short recording has extra silence at the very beginning or end, trim tightly around the chant cycle, and select 10x or 15x repeats. Each cycle is joined internally in browser memory with a smooth micro-crossfade so a 25-second chant becomes a peaceful, uninterrupted 6-minute track—and if you want 108+ continuous chants, simply drop your exported 10x MP3 right back in once more at 11x!"
+          ]
+        },
+        {
+          "heading": "3. Slowed + Reverb vs. Rehearsal Slow-Down: Which Should You Pick?",
+          "paragraphs": [
+            "Inside Change Song Speed & Reverb, slowing a song down serves two very different creative goals depending on whether studio reverb is blended in:",
+            "Pick 0.85x + Studio Reverb when you want the classic warm, nostalgic tape-slowed aesthetic for late-night listening, Lo-Fi edits, gym/travel reels, or ambient background playlists. Lowering playback speed naturally drops pitch slightly warmer while stereo hall reverb smooths out drum transients into a dreamy atmosphere.",
+            "Pick 0.75x Rehearsal (0 reverb) when you are learning fast dance choreography, transcribing guitar solos, or practicing rapid vocal lyrics—keeping every drum hit dry, crisp, and easy to count without echo blurring the beat."
+          ]
+        }
+      ]
     }
   ]
 }
