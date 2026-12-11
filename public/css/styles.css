@@ -45,6 +45,10 @@
   --grid-dot: rgba(15, 23, 42, 0.07);
   --horizon-glow: rgba(14, 165, 233, 0.085);
   --horizon-secondary: rgba(16, 185, 129, 0.055);
+  --smoke-sky: rgba(14, 165, 233, 0.13);
+  --smoke-teal: rgba(16, 185, 129, 0.11);
+  --smoke-amber: rgba(245, 158, 11, 0.085);
+  --smoke-wisp: rgba(2, 132, 199, 0.24);
 
   --ring-glow-default: rgba(2, 132, 199, 0.72);
   --ring-glow-teal: rgba(5, 150, 105, 0.72);
@@ -131,6 +135,10 @@
   --grid-dot: rgba(255, 255, 255, 0.06);
   --horizon-glow: rgba(56, 189, 248, 0.1);
   --horizon-secondary: rgba(16, 185, 129, 0.06);
+  --smoke-sky: rgba(56, 189, 248, 0.16);
+  --smoke-teal: rgba(16, 185, 129, 0.13);
+  --smoke-amber: rgba(245, 158, 11, 0.1);
+  --smoke-wisp: rgba(125, 211, 252, 0.34);
 
   --ring-glow-default: rgba(125, 211, 252, 0.88);
   --ring-glow-teal: rgba(110, 231, 183, 0.88);
@@ -196,6 +204,64 @@
   to { background-position: -200% 0; }
 }
 
+@keyframes smokeDriftA {
+  0%, 100% {
+    transform: translate3d(-4vw, -2vh, 0) scale(1) rotate(0deg);
+    opacity: 0.78;
+  }
+  35% {
+    transform: translate3d(8vw, 6vh, 0) scale(1.16, 0.92) rotate(14deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(2vw, 12vh, 0) scale(0.94, 1.12) rotate(-10deg);
+    opacity: 0.68;
+  }
+}
+
+@keyframes smokeDriftB {
+  0%, 100% {
+    transform: translate3d(4vw, 2vh, 0) scale(1) rotate(0deg);
+    opacity: 0.72;
+  }
+  40% {
+    transform: translate3d(-9vw, 8vh, 0) scale(1.18, 0.9) rotate(-16deg);
+    opacity: 0.96;
+  }
+  75% {
+    transform: translate3d(-3vw, -5vh, 0) scale(0.92, 1.14) rotate(11deg);
+    opacity: 0.64;
+  }
+}
+
+@keyframes smokeDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translate3d(7vw, -9vh, 0) scale(1.22, 0.88) rotate(19deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes wispRise {
+  0% {
+    transform: translate3d(0, 3rem, 0) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(2.2rem, -7rem, 0) scale(1.25);
+    opacity: 0;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -243,6 +309,77 @@ body > * {
   position: relative;
   z-index: 1;
 }
+
+.ambient-smoke-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.smoke-plume {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(3.75rem);
+  will-change: transform, opacity;
+}
+
+.smoke-plume-sky {
+  top: -8vh;
+  left: 6vw;
+  width: clamp(22rem, 44vw, 42rem);
+  height: clamp(14rem, 28vh, 26rem);
+  background: radial-gradient(ellipse at 40% 50%, var(--smoke-sky), transparent 72%);
+  animation: smokeDriftA 22s ease-in-out infinite;
+}
+
+.smoke-plume-teal {
+  top: 12vh;
+  right: -4vw;
+  width: clamp(20rem, 40vw, 38rem);
+  height: clamp(14rem, 30vh, 26rem);
+  background: radial-gradient(ellipse at 55% 45%, var(--smoke-teal), transparent 72%);
+  animation: smokeDriftB 27s ease-in-out infinite;
+}
+
+.smoke-plume-amber {
+  bottom: 4vh;
+  left: 24vw;
+  width: clamp(18rem, 36vw, 34rem);
+  height: clamp(12rem, 24vh, 22rem);
+  background: radial-gradient(ellipse at 50% 50%, var(--smoke-amber), transparent 74%);
+  animation: smokeDriftC 31s ease-in-out infinite;
+}
+
+.smoke-plume-deep {
+  bottom: -10vh;
+  right: 12vw;
+  width: clamp(18rem, 34vw, 32rem);
+  height: clamp(12rem, 24vh, 20rem);
+  background: radial-gradient(ellipse at 50% 50%, var(--smoke-sky), transparent 75%);
+  animation: smokeDriftA 35s ease-in-out infinite reverse;
+}
+
+.smoke-wisp {
+  position: absolute;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: var(--smoke-wisp);
+  box-shadow: 0 0 0.85rem 0.25rem var(--smoke-wisp);
+  filter: blur(0.08rem);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: wispRise 14s ease-in-out infinite;
+}
+
+.wisp-1 { left: 14vw; top: 34vh; animation-duration: 13s; animation-delay: -2s; }
+.wisp-2 { left: 38vw; top: 22vh; animation-duration: 16s; animation-delay: -7s; }
+.wisp-3 { left: 66vw; top: 30vh; animation-duration: 15s; animation-delay: -4s; }
+.wisp-4 { left: 84vw; top: 52vh; animation-duration: 18s; animation-delay: -11s; }
+.wisp-5 { left: 26vw; top: 72vh; animation-duration: 17s; animation-delay: -9s; }
+.wisp-6 { left: 74vw; top: 78vh; animation-duration: 14s; animation-delay: -5s; }
 
 /* ==========================================================================
    Shared Apple / Stripe Sliding Frosted-Glass Pill Indicator

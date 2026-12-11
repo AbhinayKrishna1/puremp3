@@ -109,6 +109,7 @@ export function hydrateStaticShell() {
   $('hero-eyebrow').innerHTML = `${renderIcon('shield', 'ui-icon-sm')} <span>${escapeHTML(brand.heroEyebrow || '')}</span>`;
   $('hero-heading').textContent = brand.heroHeading || '';
   $('hero-lead').textContent = brand.heroLead || '';
+  mountAmbientSmokeStage();
   mountHeroSpectrumModule();
   $('breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
   if ($('page-breadcrumb-home')) {
@@ -188,6 +189,26 @@ export function hydrateStaticShell() {
   renderEnterpriseFooter(brand, legalPages);
   bindGlobalSearchShortcut();
   initSiteHoverSystem();
+}
+
+function mountAmbientSmokeStage() {
+  if (document.querySelector('.ambient-smoke-stage')) return;
+  const stage = document.createElement('div');
+  stage.className = 'ambient-smoke-stage';
+  stage.setAttribute('aria-hidden', 'true');
+  stage.innerHTML = `
+    <span class="smoke-plume smoke-plume-sky"></span>
+    <span class="smoke-plume smoke-plume-teal"></span>
+    <span class="smoke-plume smoke-plume-amber"></span>
+    <span class="smoke-plume smoke-plume-deep"></span>
+    <span class="smoke-wisp wisp-1"></span>
+    <span class="smoke-wisp wisp-2"></span>
+    <span class="smoke-wisp wisp-3"></span>
+    <span class="smoke-wisp wisp-4"></span>
+    <span class="smoke-wisp wisp-5"></span>
+    <span class="smoke-wisp wisp-6"></span>
+  `;
+  document.body.insertBefore(stage, document.body.firstChild);
 }
 
 function mountHeroSpectrumModule() {
