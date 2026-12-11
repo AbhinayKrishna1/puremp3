@@ -1476,6 +1476,59 @@ body[data-view="home"] .desktop-sidebar {
   border: var(--border-hairline) solid var(--border-subtle);
 }
 
+.stack-md {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.voiceover-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: clamp(1rem, 2.4vw, 1.3rem);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  border: var(--border-hairline) solid var(--border-subtle);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.voiceover-step-card .guide-kicker {
+  margin-bottom: 0.1rem;
+}
+
+.voiceover-step-card.is-complete {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-subtle));
+  background: color-mix(in srgb, var(--bg-success-soft) 45%, var(--bg-subtle));
+}
+
+.voiceover-empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.voiceover-ready-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-solid);
+  border: var(--border-hairline) solid var(--border-subtle);
+}
+
+.voiceover-mix-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: var(--border-hairline) solid var(--border-subtle);
+}
+
 .voiceover-status-pill {
   display: flex;
   flex-wrap: wrap;

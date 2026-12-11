@@ -609,6 +609,12 @@ for (const tool of tools) {
 
   toolHtml = stripHomeDuplicateContentForSubpage(toolHtml);
   toolHtml = toolHtml.replace(/<section id="view-workspace"(?:\s+class="hidden")?>/, '<section id="view-workspace">');
+  if (tool.id === 'medley' || tool.id === 'voiceover') {
+    toolHtml = toolHtml.replace(
+      /<div id="single-file-area" class="panel-card(?:\s+hidden)?">/,
+      '<div id="single-file-area" class="panel-card hidden">'
+    );
+  }
   toolHtml = toolHtml.replace(
     /<a id="breadcrumb-home" class="breadcrumb-link" href="\/">[\s\S]*?<\/a>/,
     `<a id="breadcrumb-home" class="breadcrumb-link" href="/">← All ${tools.length} Tools</a>`

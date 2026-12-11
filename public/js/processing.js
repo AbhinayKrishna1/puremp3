@@ -199,6 +199,19 @@ export async function runProcessingPipeline() {
       return;
     }
 
+    if (state.activeTool.id === 'voiceover') {
+      if (!state.files.length || !state.decodedBuffer) {
+        const mInp = $('vo-music-file-input');
+        if (mInp && typeof mInp.click === 'function') mInp.click();
+        return;
+      }
+      if (!state.overlayVoiceBuffer) {
+        const recEl = $('vo-mic-record-btn');
+        if (recEl && typeof recEl.focus === 'function') recEl.focus();
+        throw new Error('Step 2: Tap "Record Live with Mic" or "Upload Saved Voice" to add your voice first.');
+      }
+    }
+
     if (!state.files.length || !state.decodedBuffer) {
       throw new Error('Please select or drop an audio/video file first.');
     }

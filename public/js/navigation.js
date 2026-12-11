@@ -633,7 +633,8 @@ export function openTool(toolId, pushUrl = true) {
   });
 
   const isMedley = tool.id === 'medley';
-  $('single-file-area').classList.toggle('hidden', isMedley);
+  const isVoiceover = tool.id === 'voiceover';
+  $('single-file-area').classList.toggle('hidden', isMedley || isVoiceover);
   $('medley-area').classList.toggle('hidden', !isMedley);
   $('bitrate-selector-box').classList.toggle('hidden', tool.id === 'compress');
 
@@ -902,81 +903,133 @@ export function renderToolSpecificControls() {
       { id: 'speech', label: 'Clear Speech / Announcement', sub: 'Crisp dry voice for intros & voiceovers' },
       { id: 'concert', label: 'Live Stage Hall Vocal', sub: 'Rich concert hall ambience for covers' },
     ];
+    const hasMusic = Boolean(state.decodedBuffer && state.files.length);
+    const musicName = hasMusic ? state.files[0].name : '';
+    const musicDurStr = hasMusic ? global.PureAudioEngine.formatDuration(state.decodedBuffer.duration) : '';
+
     const hasVoice = Boolean(state.overlayVoiceBuffer);
-    const voiceDurStr = hasVoice
-      ? global.PureAudioEngine.formatDuration(state.overlayVoiceBuffer.duration)
-      : '';
+    const voiceDurStr = hasVoice ? global.PureAudioEngine.formatDuration(state.overlayVoiceBuffer.duration) : '';
 
     box.innerHTML = `
+      <input id="vo-music-file-input" type="file" class="hidden" accept="audio/*,video/*,.mp3,.wav,.m4a,.flac,.aac,.ogg,.opus,.mp4,.mov,.webm" />
       <input id="voice-overlay-file-input" type="file" class="hidden" accept="audio/*,video/*,.opus,.ogg,.waptt,.m4a,.mp3,.wav,.aac,.mp4,.mov" />
-      <div class="section-label">
-        <span>Step 2: Your Singing or Speaking Voice</span>
-        <span class="text-xs text-muted">100% On-Device • Zero Upload</span>
-      </div>
 
-      <div class="voiceover-source-bar">
-        <div class="row-wrap">
-          <button id="vo-mic-record-btn" type="button" class="btn btn-sm btn-primary">
-            ${renderIcon('mic', 'ui-icon-sm')} Record Voice with Mic
-          </button>
-          <button id="vo-upload-file-btn" type="button" class="btn btn-sm">
-            Upload Voice File (.m4a, .opus, .mp3)
-          </button>
-        </div>
-        <label class="checkbox-label text-xs">
-          <input id="vo-monitor-music-chk" type="checkbox" class="checkbox-input" checked />
-          <span>Play background music while recording (wear earphones so mic hears only your voice)</span>
-        </label>
-        <div id="vo-voice-status" class="voiceover-status-pill ${hasVoice ? 'is-ready' : ''}">
+      <div class="stack-md">
+        <!-- STEP 1: BACKGROUND MUSIC -->
+        <div class="voiceover-step-card ${hasMusic ? 'is-complete' : ''}">
+          <div class="row-between">
+            <div class="stack-xs">
+              <span class="guide-kicker">Step 1 of 2</span>
+              <div class="text-md font-bold">Background Music or Karaoke Track</div>
+            </div>
+            ${hasMusic ? `<span class="tool-card-badge popular">✓ Ready</span>` : ''}
+          </div>
+
           ${
-            hasVoice
-              ? `<span>✓ Voice Ready: <strong>${escapeHTML(state.overlayVoiceName || 'Recorded Voice')}</strong> (${voiceDurStr})</span>
-                 <span class="row-wrap">
-                   <button id="vo-hear-voice-btn" type="button" class="btn btn-sm">▶ Hear Voice</button>
-                   <button id="vo-clear-voice-btn" type="button" class="btn btn-sm text-danger">✕ Clear</button>
-                 </span>`
-              : `<span class="text-muted">No voice added yet — tap <strong>Record Voice with Mic</strong> to sing/speak live, or choose a saved Voice Memo / WhatsApp note.</span>`
+            hasMusic
+              ? `<div class="voiceover-ready-row">
+                   <div class="min-w-0 flex-1">
+                     <strong class="text-sm word-break">${escapeHTML(musicName)}</strong>
+                     <div class="text-xs text-muted tabular">Duration: ${musicDurStr}</div>
+                   </div>
+                   <div class="row-wrap">
+                     <button id="vo-hear-music-btn" type="button" class="btn btn-sm">▶ Play</button>
+                     <button id="vo-pick-music-btn" type="button" class="btn btn-sm">Change Song</button>
+                   </div>
+                 </div>`
+              : `<div class="voiceover-empty-actions">
+                   <button id="vo-pick-music-btn" type="button" class="btn btn-primary">
+                     ${renderIcon('music', 'ui-icon-sm')} Choose Background Song / Karaoke File
+                   </button>
+                   <span class="text-xs text-muted">Supports MP3, WAV, M4A, or MP4/MOV video • Need karaoke first? <a href="/vocal-remover-karaoke-maker" id="vo-goto-karaoke" class="text-accent underline">Remove Voice from a Song →</a></span>
+                 </div>`
           }
         </div>
-      </div>
 
-      <div class="mixer-tracks sub-divider">
-        <div class="mixer-track">
-          <span class="mixer-mute-btn">${renderIcon('mic', 'ui-icon-sm')}</span>
-          <span class="mixer-track-name">Your Voice</span>
-          <input id="vo-voice-slider" type="range" min="20" max="200" step="5" value="${state.overlayVoicePct}" class="mixer-range mixer-range-voice" aria-label="Your voice volume percentage" />
-          <span id="vo-voice-val" class="mixer-pct mixer-pct-voice tabular">${state.overlayVoicePct}%</span>
-        </div>
-        <div class="mixer-track">
-          <span class="mixer-mute-btn">${renderIcon('volume', 'ui-icon-sm')}</span>
-          <span class="mixer-track-name">Music</span>
-          <input id="vo-music-slider" type="range" min="0" max="150" step="5" value="${state.overlayMusicPct}" class="mixer-range" aria-label="Background music volume percentage" />
-          <span id="vo-music-val" class="mixer-pct tabular">${state.overlayMusicPct}%</span>
-        </div>
-      </div>
+        <!-- STEP 2: YOUR VOICE -->
+        <div class="voiceover-step-card ${hasVoice ? 'is-complete' : ''}">
+          <div class="row-between">
+            <div class="stack-xs">
+              <span class="guide-kicker">Step 2 of 2</span>
+              <div class="text-md font-bold">Your Singing or Speaking Voice</div>
+            </div>
+            ${hasVoice ? `<span class="tool-card-badge popular">✓ Ready</span>` : ''}
+          </div>
 
-      <div class="sub-divider">
-        <div class="section-label"><span>Voice Polish &amp; Studio Style</span></div>
-        <div class="choice-grid-auto">
-          ${styles
-            .map(
-              (st) => `
-            <button type="button" class="choice-card ${state.overlayVocalStyle === st.id ? 'selected' : ''}" data-vo-style="${escapeHTML(st.id)}">
-              <div class="text-sm font-bold">${escapeHTML(st.label)}</div>
-              <div class="text-xs text-muted">${escapeHTML(st.sub)}</div>
-            </button>`
-            )
-            .join('')}
+          ${
+            hasVoice
+              ? `<div class="voiceover-ready-row">
+                   <div class="min-w-0 flex-1">
+                     <strong class="text-sm word-break">${escapeHTML(state.overlayVoiceName || 'Recorded Voice')}</strong>
+                     <div class="text-xs text-muted tabular">Duration: ${voiceDurStr}</div>
+                   </div>
+                   <div class="row-wrap">
+                     <button id="vo-hear-voice-btn" type="button" class="btn btn-sm">▶ Play</button>
+                     <button id="vo-mic-record-btn" type="button" class="btn btn-sm">${renderIcon('mic', 'ui-icon-sm')} Re-Record</button>
+                     <button id="vo-upload-file-btn" type="button" class="btn btn-sm">Change File</button>
+                     <button id="vo-clear-voice-btn" type="button" class="btn btn-sm text-danger" title="Remove Voice">✕</button>
+                   </div>
+                 </div>`
+              : `<div class="voiceover-empty-actions">
+                   <div class="row-wrap">
+                     <button id="vo-mic-record-btn" type="button" class="btn ${hasMusic ? 'btn-primary' : ''}">
+                       ${renderIcon('mic', 'ui-icon-sm')} Record Live with Mic
+                     </button>
+                     <button id="vo-upload-file-btn" type="button" class="btn">
+                       Upload Saved Voice (.m4a, .opus, .mp3)
+                     </button>
+                   </div>
+                   <label class="checkbox-label text-xs">
+                     <input id="vo-monitor-music-chk" type="checkbox" class="checkbox-input" checked />
+                     <span>Play background music while recording (wear earphones so mic hears only your voice)</span>
+                   </label>
+                 </div>`
+          }
+          <div id="vo-decode-hint" class="text-xs text-muted hidden"></div>
         </div>
-      </div>
 
-      <div class="voiceover-offset-row sub-divider">
-        <div class="row-wrap">
-          <label for="vo-start-input" class="text-xs font-semibold">Start Voice At (in Music):</label>
-          <input id="vo-start-input" type="text" class="time-input tabular" value="${escapeHTML(state.overlayStartSec)}" aria-label="Voice start time in music" />
-          <span class="text-xs text-muted">e.g. <code>0:00</code> from start, or <code>0:14</code> after song intro</span>
+        <!-- STEP 3: MIX & STUDIO ECHO (Shown cleanly once at least one track or both are loaded) -->
+        <div class="voiceover-mix-panel ${hasMusic && hasVoice ? '' : 'hidden'}">
+          <div class="row-between">
+            <div class="section-label"><span>Mix Balance &amp; Studio Voice Effect</span></div>
+            <button id="vo-preview-mix-btn" type="button" class="btn btn-sm btn-primary">▶ Hear 10s Mix Preview</button>
+          </div>
+
+          <div class="mixer-tracks">
+            <div class="mixer-track">
+              <span class="mixer-mute-btn">${renderIcon('mic', 'ui-icon-sm')}</span>
+              <span class="mixer-track-name">Your Voice</span>
+              <input id="vo-voice-slider" type="range" min="20" max="200" step="5" value="${state.overlayVoicePct}" class="mixer-range mixer-range-voice" aria-label="Your voice volume percentage" />
+              <span id="vo-voice-val" class="mixer-pct mixer-pct-voice tabular">${state.overlayVoicePct}%</span>
+            </div>
+            <div class="mixer-track">
+              <span class="mixer-mute-btn">${renderIcon('volume', 'ui-icon-sm')}</span>
+              <span class="mixer-track-name">Music</span>
+              <input id="vo-music-slider" type="range" min="0" max="150" step="5" value="${state.overlayMusicPct}" class="mixer-range" aria-label="Background music volume percentage" />
+              <span id="vo-music-val" class="mixer-pct tabular">${state.overlayMusicPct}%</span>
+            </div>
+          </div>
+
+          <div class="choice-grid-auto sub-divider">
+            ${styles
+              .map(
+                (st) => `
+              <button type="button" class="choice-card ${state.overlayVocalStyle === st.id ? 'selected' : ''}" data-vo-style="${escapeHTML(st.id)}">
+                <div class="text-sm font-bold">${escapeHTML(st.label)}</div>
+                <div class="text-xs text-muted">${escapeHTML(st.sub)}</div>
+              </button>`
+              )
+              .join('')}
+          </div>
+
+          <div class="voiceover-offset-row sub-divider">
+            <div class="row-wrap">
+              <label for="vo-start-input" class="text-xs font-semibold">Voice Starts At:</label>
+              <input id="vo-start-input" type="text" class="time-input tabular" value="${escapeHTML(state.overlayStartSec)}" aria-label="Voice start time in music" />
+              <span class="text-xs text-muted">Keep <code>0:00</code> to start right away, or type e.g. <code>0:14</code> to start after song intro</span>
+            </div>
+          </div>
         </div>
-        <button id="vo-preview-mix-btn" type="button" class="btn btn-sm">▶ Hear 10s Mix Sample</button>
       </div>
     `;
 
@@ -1012,6 +1065,61 @@ export function renderToolSpecificControls() {
       releaseMicResources();
     };
 
+    const gotoKaraoke = $('vo-goto-karaoke');
+    if (gotoKaraoke) {
+      gotoKaraoke.addEventListener('click', (e) => {
+        if (!isSpaPlainClick(e)) return;
+        e.preventDefault();
+        openTool('karaoke');
+      });
+    }
+
+    const musicFileInp = $('vo-music-file-input');
+    const pickMusicBtn = $('vo-pick-music-btn');
+    pickMusicBtn.addEventListener('click', () => musicFileInp.click());
+    musicFileInp.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      hideError();
+      global.PureAudioEngine.stopPreview();
+      pickMusicBtn.disabled = true;
+      pickMusicBtn.textContent = 'Loading Song...';
+      try {
+        const buf = await global.PureAudioEngine.decodeMediaFile(f);
+        if (isCancelledCleanup) return;
+        state.files = [f];
+        state.decodedBuffer = buf;
+        state.trimMode = 'full';
+        $('result-panel').classList.add('hidden');
+        renderToolSpecificControls();
+        updateInspectorSummary();
+      } catch (err) {
+        if (isCancelledCleanup) return;
+        renderToolSpecificControls();
+        showError(err.message || 'Unable to read that music file.');
+      }
+    });
+
+    const hearMusicBtn = $('vo-hear-music-btn');
+    if (hearMusicBtn && state.decodedBuffer) {
+      let musicPlaying = false;
+      hearMusicBtn.addEventListener('click', () => {
+        if (musicPlaying && global.PureAudioEngine.isPreviewPlaying()) {
+          musicPlaying = false;
+          global.PureAudioEngine.stopPreview();
+          hearMusicBtn.textContent = '▶ Play';
+          return;
+        }
+        musicPlaying = true;
+        hearMusicBtn.textContent = '⏹ Stop';
+        global.PureAudioEngine.playBufferSegment(state.decodedBuffer, 0, state.decodedBuffer.duration, () => {
+          musicPlaying = false;
+          hearMusicBtn.textContent = '▶ Play';
+        });
+      });
+    }
+
     const recBtn = $('vo-mic-record-btn');
     const uploadBtn = $('vo-upload-file-btn');
     const fileInp = $('voice-overlay-file-input');
@@ -1022,13 +1130,19 @@ export function renderToolSpecificControls() {
       e.target.value = '';
       if (!f) return;
       hideError();
-      const statusBox = $('vo-voice-status');
-      statusBox.innerHTML = `<span class="text-muted">Decoding voice recording "${escapeHTML(f.name)}"...</span>`;
+      global.PureAudioEngine.stopPreview();
+      const hint = $('vo-decode-hint');
+      if (hint) {
+        hint.textContent = `Loading voice file "${f.name}"...`;
+        hint.classList.remove('hidden');
+      }
+      uploadBtn.disabled = true;
       try {
         const decoded = await global.PureAudioEngine.decodeMediaFile(f);
         if (isCancelledCleanup) return;
         state.overlayVoiceBuffer = decoded;
         state.overlayVoiceName = f.name;
+        $('result-panel').classList.add('hidden');
         renderToolSpecificControls();
         updateInspectorSummary();
       } catch (err) {
@@ -1047,7 +1161,7 @@ export function renderToolSpecificControls() {
       }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-        showError('Microphone recording is not supported in this browser. Tap Upload Voice File to choose a Voice Memo instead.');
+        showError('Microphone recording is not supported in this browser. Tap Upload Saved Voice instead.');
         return;
       }
 
@@ -1076,7 +1190,8 @@ export function renderToolSpecificControls() {
         };
 
         const startOffset = global.PureAudioEngine.parseTimestamp(state.overlayStartSec, 0);
-        const playBacking = $('vo-monitor-music-chk') && $('vo-monitor-music-chk').checked && state.decodedBuffer;
+        const monitorChk = $('vo-monitor-music-chk');
+        const playBacking = (!monitorChk || monitorChk.checked) && Boolean(state.decodedBuffer);
 
         recorder.onstop = async () => {
           global.PureAudioEngine.stopPreview();
@@ -1084,7 +1199,7 @@ export function renderToolSpecificControls() {
           if (isCancelledCleanup || !chunks.length) return;
           recBtn.disabled = true;
           recBtn.classList.remove('btn-record-active');
-          recBtn.textContent = 'Processing Mic Audio...';
+          recBtn.textContent = 'Saving Voice...';
           try {
             const blobType = recorder.mimeType || chosenMime || 'audio/webm';
             const ext = blobType.includes('mp4') ? 'm4a' : blobType.includes('ogg') ? 'ogg' : 'webm';
@@ -1093,6 +1208,7 @@ export function renderToolSpecificControls() {
             if (isCancelledCleanup) return;
             state.overlayVoiceBuffer = decoded;
             state.overlayVoiceName = 'Live Mic Recording';
+            $('result-panel').classList.add('hidden');
             renderToolSpecificControls();
             updateInspectorSummary();
           } catch (err) {
@@ -1123,7 +1239,7 @@ export function renderToolSpecificControls() {
         }, 500);
       } catch (err) {
         releaseMicResources();
-        showError('Microphone access was blocked. Allow microphone permission in your browser address bar, or tap Upload Voice File.');
+        showError('Microphone access was blocked. Allow microphone permission in your browser address bar, or tap Upload Saved Voice.');
       }
     });
 
@@ -1134,14 +1250,14 @@ export function renderToolSpecificControls() {
         if (voiceOnlyPlaying && global.PureAudioEngine.isPreviewPlaying()) {
           voiceOnlyPlaying = false;
           global.PureAudioEngine.stopPreview();
-          hearVoiceBtn.textContent = '▶ Hear Voice';
+          hearVoiceBtn.textContent = '▶ Play';
           return;
         }
         voiceOnlyPlaying = true;
         hearVoiceBtn.textContent = '⏹ Stop';
         global.PureAudioEngine.playBufferSegment(state.overlayVoiceBuffer, 0, state.overlayVoiceBuffer.duration, () => {
           voiceOnlyPlaying = false;
-          hearVoiceBtn.textContent = '▶ Hear Voice';
+          hearVoiceBtn.textContent = '▶ Play';
         });
       });
     }
@@ -1157,14 +1273,20 @@ export function renderToolSpecificControls() {
       });
     }
 
-    $('vo-voice-slider').addEventListener('input', (e) => {
-      state.overlayVoicePct = Number(e.target.value);
-      $('vo-voice-val').textContent = `${state.overlayVoicePct}%`;
-    });
-    $('vo-music-slider').addEventListener('input', (e) => {
-      state.overlayMusicPct = Number(e.target.value);
-      $('vo-music-val').textContent = `${state.overlayMusicPct}%`;
-    });
+    const voiceSlider = $('vo-voice-slider');
+    if (voiceSlider) {
+      voiceSlider.addEventListener('input', (e) => {
+        state.overlayVoicePct = Number(e.target.value);
+        $('vo-voice-val').textContent = `${state.overlayVoicePct}%`;
+      });
+    }
+    const musicSlider = $('vo-music-slider');
+    if (musicSlider) {
+      musicSlider.addEventListener('input', (e) => {
+        state.overlayMusicPct = Number(e.target.value);
+        $('vo-music-val').textContent = `${state.overlayMusicPct}%`;
+      });
+    }
 
     box.querySelectorAll('[data-vo-style]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -1174,59 +1296,58 @@ export function renderToolSpecificControls() {
       })
     );
 
-    $('vo-start-input').addEventListener('change', (e) => {
-      state.overlayStartSec = e.target.value.trim() || '0:00';
-    });
+    const startInp = $('vo-start-input');
+    if (startInp) {
+      startInp.addEventListener('change', (e) => {
+        state.overlayStartSec = e.target.value.trim() || '0:00';
+      });
+    }
 
     const previewMixBtn = $('vo-preview-mix-btn');
-    previewMixBtn.addEventListener('click', async () => {
-      if (!state.decodedBuffer) {
-        showError('Step 1: Select your background song or karaoke track in the box above first.');
-        return;
-      }
-      if (!state.overlayVoiceBuffer) {
-        showError('Step 2: Record your voice with the mic or upload a voice file first.');
-        return;
-      }
-      if (mixSamplePlaying && global.PureAudioEngine.isPreviewPlaying()) {
-        mixSamplePlaying = false;
-        global.PureAudioEngine.stopPreview();
-        previewMixBtn.textContent = '▶ Hear 10s Mix Sample';
-        return;
-      }
-      hideError();
-      global.PureAudioEngine.stopPreview();
-      previewMixBtn.disabled = true;
-      previewMixBtn.textContent = 'Mixing sample...';
-      try {
-        const startOffset = global.PureAudioEngine.parseTimestamp($('vo-start-input').value || state.overlayStartSec, 0);
-        state.overlayStartSec = $('vo-start-input').value.trim() || '0:00';
-        const winStart = Math.max(0, Math.min(Math.max(0, state.decodedBuffer.duration - 2), startOffset - 1));
-        const winEnd = Math.min(state.decodedBuffer.duration, winStart + 10);
-        const musicSlice = global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, winStart, winEnd, 0.02);
-        const voiceSliceDur = Math.min(state.overlayVoiceBuffer.duration, 10);
-        const voiceSlice = global.PureAudioEngine.sliceAudioBuffer(state.overlayVoiceBuffer, 0, voiceSliceDur, 0.015);
-        const relVoiceOffset = Math.max(0, startOffset - winStart);
-        const sampleMix = await global.PureAudioEngine.mixVoiceOverMusic(musicSlice, voiceSlice, {
-          voicePct: state.overlayVoicePct,
-          musicPct: state.overlayMusicPct,
-          vocalStyle: state.overlayVocalStyle,
-          startOffsetSec: relVoiceOffset,
-        });
-        if (isCancelledCleanup) return;
-        mixSamplePlaying = true;
-        previewMixBtn.disabled = false;
-        previewMixBtn.textContent = '⏹ Stop Sample';
-        global.PureAudioEngine.playBufferSegment(sampleMix, 0, sampleMix.duration, () => {
+    if (previewMixBtn) {
+      previewMixBtn.addEventListener('click', async () => {
+        if (!state.decodedBuffer || !state.overlayVoiceBuffer) return;
+        if (mixSamplePlaying && global.PureAudioEngine.isPreviewPlaying()) {
           mixSamplePlaying = false;
-          previewMixBtn.textContent = '▶ Hear 10s Mix Sample';
-        });
-      } catch (err) {
-        previewMixBtn.disabled = false;
-        previewMixBtn.textContent = '▶ Hear 10s Mix Sample';
-        showError(err.message || 'Unable to preview voice mix.');
-      }
-    });
+          global.PureAudioEngine.stopPreview();
+          previewMixBtn.textContent = '▶ Hear 10s Mix Preview';
+          return;
+        }
+        hideError();
+        global.PureAudioEngine.stopPreview();
+        previewMixBtn.disabled = true;
+        previewMixBtn.textContent = 'Mixing preview...';
+        try {
+          const rawStartVal = ($('vo-start-input') && $('vo-start-input').value) || state.overlayStartSec;
+          const startOffset = global.PureAudioEngine.parseTimestamp(rawStartVal, 0);
+          state.overlayStartSec = rawStartVal.trim() || '0:00';
+          const winStart = Math.max(0, Math.min(Math.max(0, state.decodedBuffer.duration - 2), startOffset - 1));
+          const winEnd = Math.min(state.decodedBuffer.duration, winStart + 10);
+          const musicSlice = global.PureAudioEngine.sliceAudioBuffer(state.decodedBuffer, winStart, winEnd, 0.02);
+          const voiceSliceDur = Math.min(state.overlayVoiceBuffer.duration, 10);
+          const voiceSlice = global.PureAudioEngine.sliceAudioBuffer(state.overlayVoiceBuffer, 0, voiceSliceDur, 0.015);
+          const relVoiceOffset = Math.max(0, startOffset - winStart);
+          const sampleMix = await global.PureAudioEngine.mixVoiceOverMusic(musicSlice, voiceSlice, {
+            voicePct: state.overlayVoicePct,
+            musicPct: state.overlayMusicPct,
+            vocalStyle: state.overlayVocalStyle,
+            startOffsetSec: relVoiceOffset,
+          });
+          if (isCancelledCleanup) return;
+          mixSamplePlaying = true;
+          previewMixBtn.disabled = false;
+          previewMixBtn.textContent = '⏹ Stop Preview';
+          global.PureAudioEngine.playBufferSegment(sampleMix, 0, sampleMix.duration, () => {
+            mixSamplePlaying = false;
+            previewMixBtn.textContent = '▶ Hear 10s Mix Preview';
+          });
+        } catch (err) {
+          previewMixBtn.disabled = false;
+          previewMixBtn.textContent = '▶ Hear 10s Mix Preview';
+          showError(err.message || 'Unable to preview voice mix.');
+        }
+      });
+    }
     return;
   }
 
