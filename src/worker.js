@@ -27,8 +27,9 @@ export function resetWorkerMemoryForTests() {
 function buildProCookieHeaders(token, expiresAtSec, isHttps) {
   const nowSec = Math.floor(Date.now() / 1000);
   const maxAge = Math.max(0, Math.round(Number(expiresAtSec) - nowSec));
+  const expUtc = new Date((nowSec + maxAge) * 1000).toUTCString();
   return {
-    'Set-Cookie': `${PRO_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/api; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${
+    'Set-Cookie': `${PRO_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; Expires=${expUtc}; HttpOnly; SameSite=Lax${
       isHttps ? '; Secure' : ''
     }`,
   };
@@ -36,7 +37,9 @@ function buildProCookieHeaders(token, expiresAtSec, isHttps) {
 
 function clearProCookieHeaders(isHttps) {
   return {
-    'Set-Cookie': `${PRO_COOKIE_NAME}=; Path=/api; Max-Age=0; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`,
+    'Set-Cookie': `${PRO_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax${
+      isHttps ? '; Secure' : ''
+    }`,
   };
 }
 

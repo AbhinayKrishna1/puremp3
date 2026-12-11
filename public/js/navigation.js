@@ -240,16 +240,6 @@ export function renderHomeDirectory() {
 
   renderToolCardsGrid();
   refreshSlidingPills();
-
-  // Smoothly center the active mobile strip pill horizontally without scrolling the page vertically
-  const activeTab = strip.querySelector('.strip-tab.active');
-  if (activeTab && strip.scrollWidth > strip.clientWidth && typeof strip.scrollTo === 'function') {
-    const targetLeft = Math.max(
-      0,
-      activeTab.offsetLeft - strip.clientWidth * 0.5 + activeTab.offsetWidth * 0.5
-    );
-    strip.scrollTo({ left: targetLeft, behavior: 'smooth' });
-  }
 }
 
 export function syncDocumentSeo({ title, description, canonicalPath, jsonLd }) {
