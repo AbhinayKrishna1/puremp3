@@ -21,7 +21,9 @@
   <meta id="twitter-image" name="twitter:image" content="https://audioslicelab.com/images/og-cover.png" />
   <meta id="adsense-account-meta" name="google-adsense-account" content="ca-pub-5964832942219527" />
   <link id="brand-favicon" rel="icon" type="image/svg+xml" href="/images/logo.svg" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261211f" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261211g" />
   <script id="seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Privacy Policy — Audio Slice Lab","url":"https://audioslicelab.com/privacy","description":"Read the Audio Slice Lab Privacy Policy covering local browser audio processing, Studio AI stem handling, Google AdSense cookies, Razorpay billing, and user pri"}</script>
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" integrity="sha384-xuasJXVcyv3hZq0eYpelEkBC8l4yufatZXDsKuyCU2rqfhDCb+ftuE/mSfZAteiK" crossorigin="anonymous" defer></script>
 </head>
@@ -114,8 +116,8 @@
                   </div>
                   <div id="dropzone-formats" class="text-sm text-muted stack-xs"></div>
                   <div class="row-center-wrap sub-divider">
-                    <span class="tool-card-badge">🔒 Zero Server Upload</span>
-                    <span class="tool-card-badge">⚡ Instant On-Device Speed</span>
+                    <span id="dz-badge-1" class="tool-card-badge">Private &amp; Secure</span>
+                    <span id="dz-badge-2" class="tool-card-badge">Fast Browser Speed</span>
                     <button id="batch-hint-btn" type="button" class="tool-card-badge interactive">
                       + Batch Convert Multiple Files
                     </button>
@@ -285,8 +287,8 @@
               <button id="convert-action-btn" type="button" class="btn btn-primary btn-lg w-full"></button>
 
               <div class="sub-divider stack-xs text-xs text-muted">
-                <div>✓ <strong>100% On-Device Privacy:</strong> Audio stays in your browser RAM.</div>
-                <div>✓ <strong>Zero Queue Delay:</strong> Multi-core Web Audio processing.</div>
+                <div id="inspector-trust-1">✓ <strong>100% Private:</strong> Stays on your phone or computer — never uploaded.</div>
+                <div id="inspector-trust-2">✓ <strong>Instant Speed:</strong> Works right inside your browser with zero wait.</div>
               </div>
             </aside>
 

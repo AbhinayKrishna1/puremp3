@@ -513,4 +513,11 @@ export function presentFinalResult({
   } else {
     sepBox.classList.add('hidden');
   }
+
+  const resCard = $('result-panel');
+  if (resCard && typeof resCard.scrollIntoView === 'function') {
+    requestAnimationFrame(() => {
+      resCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
 }

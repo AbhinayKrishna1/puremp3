@@ -136,6 +136,7 @@ export function initSiteHoverSystem() {
     document.addEventListener(
       'pointermove',
       (ev) => {
+        if (ev.pointerType === 'touch') return;
         lastClientX = ev.clientX;
         lastClientY = ev.clientY;
         if (!rafPending) {

@@ -116,11 +116,11 @@ export function hydrateStaticShell() {
     $('page-breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
   }
 
-  // Upgrade Dropzone Icon & Badges cleanly without emojis
+  // Upgrade Dropzone Icon & Badges cleanly without emojis or jargon
   const dzIcon = document.querySelector('#dropzone .dropzone-icon');
   if (dzIcon) dzIcon.innerHTML = renderIcon('upload', 'ui-icon');
   document.querySelectorAll('#dropzone .tool-card-badge:not(.interactive)').forEach((el, idx) => {
-    el.textContent = idx === 0 ? 'Zero Server Upload' : 'Instant Local DSP';
+    el.textContent = idx === 0 ? 'Private & Secure' : 'Fast Browser Speed';
   });
   const trimHeading = document.querySelector('#trim-section .text-md.font-bold');
   if (trimHeading) trimHeading.textContent = 'Audio Range Selection';

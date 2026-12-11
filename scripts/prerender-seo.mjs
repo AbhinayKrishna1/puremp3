@@ -347,10 +347,15 @@ function injectHeadAndShellSeo(
     stripNavHtml,
     sidebarNavHtml,
     robotsDirective = '',
+    ogType = 'website',
   }
 ) {
   let html = template;
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHTML(title)}</title>`);
+  html = html.replace(
+    /<meta property="og:type" content="[^"]*"\s*\/>/,
+    `<meta property="og:type" content="${escapeHTML(ogType)}" />`
+  );
   html = html.replace(
     /<meta id="meta-description" name="description" content="[^"]*"\s*\/>/,
     `<meta id="meta-description" name="description" content="${escapeHTML(description)}" />`
@@ -491,6 +496,7 @@ function renderStandalonePageHtml(
     sidebarNavHtml,
     toolCount,
     bodyHtml,
+    ogType = 'website',
   }
 ) {
   let html = injectHeadAndShellSeo(template, {
@@ -505,6 +511,7 @@ function renderStandalonePageHtml(
     footerLinksHtml,
     stripNavHtml,
     sidebarNavHtml,
+    ogType,
   });
   html = stripHomeDuplicateContentForSubpage(html);
   html = html.replace(/<section id="view-page"(?:\s+class="hidden")?>/, '<section id="view-page">');
@@ -791,6 +798,7 @@ if (guides.length) {
       sidebarNavHtml: renderStaticSidebarNav(tools, guides, { activeGuideId: guide.id }),
       toolCount: tools.length,
       bodyHtml: guideBodyHtml,
+      ogType: 'article',
     });
     await writeFile(path.join(publicDir, `${cleanName}.html`), guideHtml, 'utf8');
   }

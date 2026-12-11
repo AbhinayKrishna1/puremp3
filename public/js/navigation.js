@@ -140,6 +140,16 @@ export function renderNavigation() {
     })
   );
   refreshSlidingPills();
+
+  // Smoothly center the active mobile strip pill horizontally without scrolling the page vertically
+  const activeTab = strip.querySelector('.strip-tab.active');
+  if (activeTab && strip.scrollWidth > strip.clientWidth && typeof strip.scrollTo === 'function') {
+    const targetLeft = Math.max(
+      0,
+      activeTab.offsetLeft - strip.clientWidth * 0.5 + activeTab.offsetWidth * 0.5
+    );
+    strip.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  }
 }
 
 function renderToolCardsGrid() {
@@ -230,6 +240,16 @@ export function renderHomeDirectory() {
 
   renderToolCardsGrid();
   refreshSlidingPills();
+
+  // Smoothly center the active mobile strip pill horizontally without scrolling the page vertically
+  const activeTab = strip.querySelector('.strip-tab.active');
+  if (activeTab && strip.scrollWidth > strip.clientWidth && typeof strip.scrollTo === 'function') {
+    const targetLeft = Math.max(
+      0,
+      activeTab.offsetLeft - strip.clientWidth * 0.5 + activeTab.offsetWidth * 0.5
+    );
+    strip.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  }
 }
 
 export function syncDocumentSeo({ title, description, canonicalPath, jsonLd }) {
@@ -268,6 +288,8 @@ export function syncDocumentSeo({ title, description, canonicalPath, jsonLd }) {
 
 function buildHomeJsonLd(brand) {
   const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const ogPath = brand.ogImage || '/images/og-cover.png';
+  const ogImageUrl = ogPath.startsWith('http') ? ogPath : `${siteUrl}${ogPath}`;
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -281,6 +303,7 @@ function buildHomeJsonLd(brand) {
         '@type': 'WebApplication',
         name: brand.name || 'Audio Slice Lab',
         url: `${siteUrl}/`,
+        image: ogImageUrl,
         applicationCategory: 'MultimediaApplication',
         operatingSystem: 'Any (Web Browser)',
         offers: {
@@ -296,12 +319,15 @@ function buildHomeJsonLd(brand) {
 
 function buildToolJsonLd(tool, brand) {
   const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const ogPath = brand.ogImage || '/images/og-cover.png';
+  const ogImageUrl = ogPath.startsWith('http') ? ogPath : `${siteUrl}${ogPath}`;
   const fullUrl = `${siteUrl}${tool.slug}`;
   const graph = [
     {
       '@type': 'SoftwareApplication',
       name: tool.title,
       url: fullUrl,
+      image: ogImageUrl,
       applicationCategory: 'MultimediaApplication',
       operatingSystem: 'Any (Web Browser)',
       description: tool.metaDescription || tool.subtitle || '',
@@ -634,9 +660,28 @@ export function openTool(toolId, pushUrl = true) {
 
   const isMedley = tool.id === 'medley';
   const isVoiceover = tool.id === 'voiceover';
+  const isAiTool = tool.id === 'karaoke' || tool.id === 'vocals';
   $('single-file-area').classList.toggle('hidden', isMedley || isVoiceover);
   $('medley-area').classList.toggle('hidden', !isMedley);
   $('bitrate-selector-box').classList.toggle('hidden', tool.id === 'compress');
+
+  const dz1 = $('dz-badge-1');
+  const dz2 = $('dz-badge-2');
+  if (dz1 && dz2) {
+    dz1.textContent = isAiTool ? 'Studio AI Quality' : '100% Private on Device';
+    dz2.textContent = isAiTool ? 'No Login Needed' : 'Instant Browser Speed';
+  }
+  const t1 = $('inspector-trust-1');
+  const t2 = $('inspector-trust-2');
+  if (t1 && t2) {
+    if (isAiTool) {
+      t1.innerHTML = '✓ <strong>Studio AI Quality:</strong> Keeps full drums, bass &amp; clear voice.';
+      t2.innerHTML = '✓ <strong>Private &amp; Temporary:</strong> Never saved or shared — no login needed.';
+    } else {
+      t1.innerHTML = '✓ <strong>100% Private:</strong> Stays on your phone or computer — never uploaded.';
+      t2.innerHTML = '✓ <strong>Instant Speed:</strong> Works right inside your browser with zero wait.';
+    }
+  }
 
   hideError();
   $('progress-panel').classList.add('hidden');
@@ -746,7 +791,7 @@ export function renderToolSpecificControls() {
   if (id === 'booster') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label"><span>Output Gain &amp; Soft-Clip Limiter</span></div>
+      <div class="section-label"><span>Choose How Much Louder</span></div>
       <div class="choice-grid-auto">
         ${(ad.volumeBoostPresets || [])
           .map(
@@ -773,7 +818,7 @@ export function renderToolSpecificControls() {
   if (id === 'silence') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label"><span>Minimum Pause Threshold</span></div>
+      <div class="section-label"><span>How Much Empty Silence Should We Cut?</span></div>
       <div class="choice-grid-auto">
         ${(ad.silencePresets || [])
           .map(
@@ -800,9 +845,9 @@ export function renderToolSpecificControls() {
   if (id === 'mono') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label"><span>Dual-Channel Phase &amp; Balance</span></div>
+      <div class="section-label"><span>Automatic Both-Ears Sound Fix</span></div>
       <div class="text-sm text-secondary">
-        Automatically measures left and right channel RMS energy and sums active signal across both ears without halving perceived loudness.
+        Automatically finds which side has your voice or music and plays it clearly in both earphones at full volume.
       </div>
     `;
     mountEffectPreviewBar(box);
@@ -812,7 +857,7 @@ export function renderToolSpecificControls() {
   if (id === 'speed') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label"><span>Playback Rate &amp; Convolution Space</span></div>
+      <div class="section-label"><span>Choose Song Speed &amp; Reverb Style</span></div>
       <div class="choice-grid-auto">
         ${(ad.speedPresets || [])
           .map(
@@ -842,7 +887,7 @@ export function renderToolSpecificControls() {
   if (id === 'looper') {
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="section-label"><span>Cycle Multiplier</span></div>
+      <div class="section-label"><span>How Many Times Should It Repeat?</span></div>
       <div class="choice-grid-compact">
         ${(ad.loopPresets || [])
           .map(
@@ -916,7 +961,7 @@ export function renderToolSpecificControls() {
 
       <div class="stack-md">
         <!-- STEP 1: BACKGROUND MUSIC -->
-        <div class="voiceover-step-card ${hasMusic ? 'is-complete' : ''}">
+        <div id="vo-step1-card" class="voiceover-step-card ${hasMusic ? 'is-complete' : ''}">
           <div class="row-between">
             <div class="stack-xs">
               <span class="guide-kicker">Step 1 of 3</span>
@@ -947,7 +992,7 @@ export function renderToolSpecificControls() {
         </div>
 
         <!-- STEP 2: YOUR VOICE -->
-        <div class="voiceover-step-card ${hasVoice ? 'is-complete' : ''}">
+        <div id="vo-step2-card" class="voiceover-step-card ${hasVoice ? 'is-complete' : ''}">
           <div class="row-between">
             <div class="stack-xs">
               <span class="guide-kicker">Step 2 of 3</span>
@@ -1083,10 +1128,7 @@ export function renderToolSpecificControls() {
 
     const musicFileInp = $('vo-music-file-input');
     const pickMusicBtn = $('vo-pick-music-btn');
-    pickMusicBtn.addEventListener('click', () => musicFileInp.click());
-    musicFileInp.addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0];
-      e.target.value = '';
+    const loadMusicFileObj = async (f) => {
       if (!f) return;
       hideError();
       global.PureAudioEngine.stopPreview();
@@ -1106,7 +1148,24 @@ export function renderToolSpecificControls() {
         renderToolSpecificControls();
         showError(err.message || 'Unable to read that music file.');
       }
+    };
+
+    pickMusicBtn.addEventListener('click', () => musicFileInp.click());
+    musicFileInp.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      await loadMusicFileObj(f);
     });
+
+    const step1Card = $('vo-step1-card');
+    if (step1Card) {
+      step1Card.addEventListener('dragover', (e) => e.preventDefault());
+      step1Card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) loadMusicFileObj(f);
+      });
+    }
 
     const hearMusicBtn = $('vo-hear-music-btn');
     if (hearMusicBtn && state.decodedBuffer) {
@@ -1131,10 +1190,7 @@ export function renderToolSpecificControls() {
     const uploadBtn = $('vo-upload-file-btn');
     const fileInp = $('voice-overlay-file-input');
 
-    uploadBtn.addEventListener('click', () => fileInp.click());
-    fileInp.addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0];
-      e.target.value = '';
+    const loadVoiceFileObj = async (f) => {
       if (!f) return;
       hideError();
       global.PureAudioEngine.stopPreview();
@@ -1157,7 +1213,24 @@ export function renderToolSpecificControls() {
         renderToolSpecificControls();
         showError(err.message || 'Could not decode that voice recording.');
       }
+    };
+
+    uploadBtn.addEventListener('click', () => fileInp.click());
+    fileInp.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      await loadVoiceFileObj(f);
     });
+
+    const step2Card = $('vo-step2-card');
+    if (step2Card) {
+      step2Card.addEventListener('dragover', (e) => e.preventDefault());
+      step2Card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) loadVoiceFileObj(f);
+      });
+    }
 
     recBtn.addEventListener('click', async () => {
       hideError();
