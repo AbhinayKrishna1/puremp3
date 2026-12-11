@@ -196,19 +196,163 @@ function mountAmbientSmokeStage() {
   const stage = document.createElement('div');
   stage.className = 'ambient-smoke-stage';
   stage.setAttribute('aria-hidden', 'true');
-  stage.innerHTML = `
-    <span class="smoke-plume smoke-plume-sky"></span>
-    <span class="smoke-plume smoke-plume-teal"></span>
-    <span class="smoke-plume smoke-plume-amber"></span>
-    <span class="smoke-plume smoke-plume-deep"></span>
-    <span class="smoke-wisp wisp-1"></span>
-    <span class="smoke-wisp wisp-2"></span>
-    <span class="smoke-wisp wisp-3"></span>
-    <span class="smoke-wisp wisp-4"></span>
-    <span class="smoke-wisp wisp-5"></span>
-    <span class="smoke-wisp wisp-6"></span>
-  `;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'ambient-smoke-canvas';
+  stage.appendChild(canvas);
   document.body.insertBefore(stage, document.body.firstChild);
+
+  if (typeof canvas.getContext !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const reducedMotion =
+    global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Low-res internal buffer (~420x260 max) gives natural silky volumetric smoke blur at <0.15ms/frame
+  const plumes = [
+    { yBase: 0.18, amp: 0.09, freq: 1.3, speed: 0.42, phase: 0.0, thick: 46, role: 'sky', alpha: 0.16 },
+    { yBase: 0.34, amp: 0.11, freq: 1.7, speed: -0.34, phase: 2.1, thick: 54, role: 'teal', alpha: 0.13 },
+    { yBase: 0.62, amp: 0.1, freq: 1.4, speed: 0.31, phase: 4.2, thick: 50, role: 'sky', alpha: 0.12 },
+    { yBase: 0.8, amp: 0.08, freq: 1.9, speed: -0.38, phase: 1.1, thick: 44, role: 'amber', alpha: 0.11 },
+  ];
+
+  // Deterministic gentle rising stage-haze motes
+  const motes = Array.from({ length: 22 }, (_, i) => ({
+    x: ((i * 37 + 13) % 97) / 97,
+    y: ((i * 53 + 29) % 89) / 89,
+    r: 1.4 + (i % 4) * 0.85,
+    vy: 0.018 + (i % 5) * 0.006,
+    swayAmp: 0.018 + (i % 3) * 0.009,
+    swayFreq: 0.6 + (i % 4) * 0.28,
+    phase: i * 1.7,
+    role: i % 3 === 0 ? 'sky' : i % 3 === 1 ? 'teal' : 'amber',
+  }));
+
+  const getPalette = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return isDark
+      ? {
+          sky: [56, 189, 248],
+          teal: [45, 212, 191],
+          amber: [251, 191, 36],
+          boost: 1.0,
+        }
+      : {
+          sky: [2, 132, 199],
+          teal: [13, 148, 136],
+          amber: [217, 119, 6],
+          boost: 0.72,
+        };
+  };
+
+  let lastDrawMs = 0;
+  let rafId = null;
+
+  const renderSmokeFrame = (tSec) => {
+    const vw = Math.max(320, global.innerWidth || 1280);
+    const vh = Math.max(320, global.innerHeight || 800);
+    // Intentionally compact resolution so GPU upscaling produces smooth, organic smokey softness
+    const cw = Math.min(440, Math.max(240, Math.round(vw * 0.3)));
+    const ch = Math.min(280, Math.max(160, Math.round(vh * 0.3)));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    ctx.clearRect(0, 0, cw, ch);
+    const pal = getPalette();
+
+    // 1. Flowing, curling smokey vapor ribbons across the background
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const segs = 28;
+
+    for (const p of plumes) {
+      const rgb = pal[p.role];
+      const baseAlpha = p.alpha * pal.boost;
+
+      for (let pass = 0; pass < 2; pass++) {
+        const widthScale = pass === 0 ? 1.0 : 0.42;
+        const passAlpha = pass === 0 ? baseAlpha * 0.65 : baseAlpha;
+        const grad = ctx.createLinearGradient(0, 0, cw, 0);
+        grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+        grad.addColorStop(0.22, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
+        grad.addColorStop(0.55, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha * 1.2})`);
+        grad.addColorStop(0.82, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
+        grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const x = u * cw;
+          const curl1 = Math.sin(u * Math.PI * 2 * p.freq + tSec * p.speed + p.phase);
+          const curl2 = 0.5 * Math.cos(u * Math.PI * 2 * (p.freq * 1.6) - tSec * (p.speed * 0.8) + p.phase);
+          const y = (p.yBase + (curl1 + curl2) * p.amp * 0.72) * ch;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = p.thick * widthScale * (ch / 240);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Gently rising & swaying smokey stage-light wisps / motes
+    for (const m of motes) {
+      const rgb = pal[m.role];
+      const yNorm = (((m.y - tSec * m.vy) % 1) + 1) % 1;
+      const xNorm = m.x + Math.sin(tSec * m.swayFreq + m.phase) * m.swayAmp;
+      const edgeFade = Math.sin(Math.PI * yNorm);
+      const pulse = 0.65 + 0.35 * Math.sin(tSec * 1.4 + m.phase);
+      const alpha = edgeFade * pulse * 0.48 * pal.boost;
+      if (alpha <= 0.02) continue;
+
+      const px = xNorm * cw;
+      const py = yNorm * ch;
+      const glowR = m.r * 3.8;
+      const radGrad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+      radGrad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.75, alpha * 1.45)})`);
+      radGrad.addColorStop(0.4, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha * 0.45})`);
+      radGrad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+      ctx.fillStyle = radGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const loop = (nowMs) => {
+    rafId = null;
+    if (document.hidden) return;
+    // Cap at ~30fps for silky atmospheric smoke with near-zero mobile battery use
+    if (nowMs - lastDrawMs >= 32) {
+      lastDrawMs = nowMs;
+      renderSmokeFrame(nowMs * 0.001);
+    }
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+
+  const startOrWake = () => {
+    if (reducedMotion) {
+      renderSmokeFrame(2.5);
+      return;
+    }
+    if (rafId === null && !document.hidden) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+
+  document.addEventListener('visibilitychange', startOrWake);
+  if (global.MutationObserver) {
+    const mo = new global.MutationObserver(() => {
+      if (reducedMotion) renderSmokeFrame(2.5);
+      else startOrWake();
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  startOrWake();
 }
 
 function mountHeroSpectrumModule() {

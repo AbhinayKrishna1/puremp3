@@ -318,68 +318,14 @@ body > * {
   overflow: hidden;
 }
 
-.smoke-plume {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(3.75rem);
-  will-change: transform, opacity;
+.ambient-smoke-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: blur(0.32rem);
+  transform: scale(1.03);
+  opacity: 0.96;
 }
-
-.smoke-plume-sky {
-  top: -8vh;
-  left: 6vw;
-  width: clamp(22rem, 44vw, 42rem);
-  height: clamp(14rem, 28vh, 26rem);
-  background: radial-gradient(ellipse at 40% 50%, var(--smoke-sky), transparent 72%);
-  animation: smokeDriftA 22s ease-in-out infinite;
-}
-
-.smoke-plume-teal {
-  top: 12vh;
-  right: -4vw;
-  width: clamp(20rem, 40vw, 38rem);
-  height: clamp(14rem, 30vh, 26rem);
-  background: radial-gradient(ellipse at 55% 45%, var(--smoke-teal), transparent 72%);
-  animation: smokeDriftB 27s ease-in-out infinite;
-}
-
-.smoke-plume-amber {
-  bottom: 4vh;
-  left: 24vw;
-  width: clamp(18rem, 36vw, 34rem);
-  height: clamp(12rem, 24vh, 22rem);
-  background: radial-gradient(ellipse at 50% 50%, var(--smoke-amber), transparent 74%);
-  animation: smokeDriftC 31s ease-in-out infinite;
-}
-
-.smoke-plume-deep {
-  bottom: -10vh;
-  right: 12vw;
-  width: clamp(18rem, 34vw, 32rem);
-  height: clamp(12rem, 24vh, 20rem);
-  background: radial-gradient(ellipse at 50% 50%, var(--smoke-sky), transparent 75%);
-  animation: smokeDriftA 35s ease-in-out infinite reverse;
-}
-
-.smoke-wisp {
-  position: absolute;
-  width: 0.42rem;
-  height: 0.42rem;
-  border-radius: 50%;
-  background: var(--smoke-wisp);
-  box-shadow: 0 0 0.85rem 0.25rem var(--smoke-wisp);
-  filter: blur(0.08rem);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: wispRise 14s ease-in-out infinite;
-}
-
-.wisp-1 { left: 14vw; top: 34vh; animation-duration: 13s; animation-delay: -2s; }
-.wisp-2 { left: 38vw; top: 22vh; animation-duration: 16s; animation-delay: -7s; }
-.wisp-3 { left: 66vw; top: 30vh; animation-duration: 15s; animation-delay: -4s; }
-.wisp-4 { left: 84vw; top: 52vh; animation-duration: 18s; animation-delay: -11s; }
-.wisp-5 { left: 26vw; top: 72vh; animation-duration: 17s; animation-delay: -9s; }
-.wisp-6 { left: 74vw; top: 78vh; animation-duration: 14s; animation-delay: -5s; }
 
 /* ==========================================================================
    Shared Apple / Stripe Sliding Frosted-Glass Pill Indicator
