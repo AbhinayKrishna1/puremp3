@@ -251,8 +251,11 @@ def verify_token(token: str, secret: str) -> dict | None:
 
 
 def get_dynamic_routes(cfg: dict) -> dict[str, dict]:
-    routes = {"/": {"id": "home", "priority": "1.0"}}
-    for collection, priority in (("tools", "0.9"), ("legalPages", "0.5")):
+    routes = {
+        "/": {"id": "home", "priority": "1.0"},
+        "/audio-guides": {"id": "guides-hub", "priority": "0.8"},
+    }
+    for collection, priority in (("tools", "0.9"), ("guides", "0.8"), ("legalPages", "0.5")):
         for item in cfg.get(collection, []):
             slug = "/" + str(item.get("slug", "")).strip("/")
             if slug != "/":

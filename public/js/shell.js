@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
 import { updateInspectorSummary, escapeHTML } from './processing.js';
 import { openProModal, openLegal } from './dialogs.js';
-import { openTool, getDynamicCategories, isSpaPlainClick } from './navigation.js';
+import { openTool, openGuide, openGuidesHub, getDynamicCategories, isSpaPlainClick } from './navigation.js';
 import { renderIcon } from './icons.js';
 import { initSiteHoverSystem } from './hover-fx.js';
 import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
@@ -111,6 +111,9 @@ export function hydrateStaticShell() {
   $('hero-lead').textContent = brand.heroLead || '';
   mountHeroSpectrumModule();
   $('breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
+  if ($('page-breadcrumb-home')) {
+    $('page-breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
+  }
 
   // Upgrade Dropzone Icon & Badges cleanly without emojis
   const dzIcon = document.querySelector('#dropzone .dropzone-icon');
@@ -274,6 +277,24 @@ function renderEnterpriseFooter(brand, legalPages) {
       })
       .join('');
 
+    const guides = state.guides || [];
+    const guidesCol = guides.length
+      ? `
+        <div>
+          <div class="footer-col-title">Guides &amp; Tutorials</div>
+          <ul class="footer-col-list">
+            <li><a href="/audio-guides" data-footer-guides-hub="1">All Audio Guides</a></li>
+            ${guides
+              .map(
+                (g) =>
+                  `<li><a href="${escapeHTML(g.slug)}" data-footer-guide="${escapeHTML(g.id)}">${escapeHTML(g.shortTitle || g.title)}</a></li>`
+              )
+              .join('')}
+          </ul>
+        </div>
+      `
+      : '';
+
     const legalCol = `
       <div>
         <div class="footer-col-title">Platform &amp; Legal</div>
@@ -283,7 +304,7 @@ function renderEnterpriseFooter(brand, legalPages) {
       </div>
     `;
 
-    dir.innerHTML = catCols + legalCol;
+    dir.innerHTML = catCols + guidesCol + legalCol;
     footerEl.insertBefore(dir, footerEl.firstChild);
 
     dir.querySelectorAll('[data-footer-tool]').forEach((a) => {
@@ -291,6 +312,20 @@ function renderEnterpriseFooter(brand, legalPages) {
         if (!isSpaPlainClick(e)) return;
         e.preventDefault();
         openTool(a.getAttribute('data-footer-tool'));
+      });
+    });
+    dir.querySelectorAll('[data-footer-guides-hub]').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        if (!isSpaPlainClick(e)) return;
+        e.preventDefault();
+        openGuidesHub();
+      });
+    });
+    dir.querySelectorAll('[data-footer-guide]').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        if (!isSpaPlainClick(e)) return;
+        e.preventDefault();
+        openGuide(a.getAttribute('data-footer-guide'));
       });
     });
     dir.querySelectorAll('[data-footer-legal]').forEach((a) => {

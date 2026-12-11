@@ -2,10 +2,10 @@ import { global, state, $ } from './state.js';
 import { revokeOldUrls, triggerBlobDownload } from './downloads.js';
 import { seedClipsForDuration } from './configuration.js';
 import { requireProAccess } from './backend.js';
-import { navigateHome, openTool, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
+import { navigateHome, openTool, openGuide, openGuidesHub, openLegalPage, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
 import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles, renderMedleyList } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
-import { openProModal, handleProActivation, openLegal, syncCopyKeyButton } from './dialogs.js';
+import { openProModal, handleProActivation, syncCopyKeyButton } from './dialogs.js';
 
 export function bindEvents() {
   $('brand-home').addEventListener('click', (e) => {
@@ -18,6 +18,13 @@ export function bindEvents() {
     e.preventDefault();
     navigateHome();
   });
+  if ($('page-breadcrumb-home')) {
+    $('page-breadcrumb-home').addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      navigateHome();
+    });
+  }
 
   const dz = $('dropzone');
   const fileInput = $('file-input');
@@ -225,15 +232,6 @@ export function bindEvents() {
     global.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  const closeLegalModalCleanly = () => {
-    $('legal-modal').classList.add('hidden');
-    const curPath = (global.location && global.location.pathname && global.location.pathname.replace(/\/+$/, '')) || '/';
-    const isLegalSlug = ((state.config && state.config.legalPages) || []).some((p) => p.slug === curPath);
-    if (isLegalSlug && global.history && global.history.replaceState) {
-      global.history.replaceState({}, '', '/');
-    }
-  };
-
   const chainBar = $('result-chain-bar');
   if (chainBar) {
     chainBar.addEventListener('click', async (e) => {
@@ -329,23 +327,17 @@ export function bindEvents() {
       handleProActivation();
     }
   });
-  $('legal-modal-close').addEventListener('click', closeLegalModalCleanly);
-
-  for (const modalId of ['pro-modal', 'legal-modal']) {
-    const backdrop = $(modalId);
-    if (backdrop) {
-      backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) {
-          if (modalId === 'legal-modal') closeLegalModalCleanly();
-          else backdrop.classList.add('hidden');
-        }
-      });
-    }
+  const proBackdrop = $('pro-modal');
+  if (proBackdrop) {
+    proBackdrop.addEventListener('click', (e) => {
+      if (e.target === proBackdrop) {
+        proBackdrop.classList.add('hidden');
+      }
+    });
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       $('pro-modal').classList.add('hidden');
-      if (!$('legal-modal').classList.contains('hidden')) closeLegalModalCleanly();
     }
   });
 
@@ -361,10 +353,18 @@ export function bindEvents() {
 
 export function routeFromPathname() {
   const path = global.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/audio-guides') {
+    openGuidesHub(false);
+    return;
+  }
+  const guideMatch = (state.guides || []).find((g) => g.slug === path);
+  if (guideMatch) {
+    openGuide(guideMatch.id, false);
+    return;
+  }
   const legalMatch = ((state.config && state.config.legalPages) || []).find((p) => p.slug === path);
   if (legalMatch) {
-    navigateHome(false);
-    openLegal(legalMatch.id);
+    openLegalPage(legalMatch.id, false);
     return;
   }
   const matchedTool = state.tools.find((t) => t.slug === path);

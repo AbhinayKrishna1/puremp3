@@ -10,9 +10,11 @@ export const STORAGE_KEYS = {
 export const state = {
   config: null,
   tools: [],
+  guides: [],
   view: 'home',
   categoryFilter: 'All',
   activeTool: null,
+  activePage: null,
   bitrate: 192,
   isPro: false,
   countryCode: '',

@@ -1291,7 +1291,9 @@ body[data-view="home"] .desktop-sidebar {
    Editorial Guide & FAQ Section (Cohesive Luminous Border Ring, Zero Bounce)
    ========================================================================== */
 .home-guide,
-.tool-seo-guide {
+.tool-seo-guide,
+.editorial-article,
+.guides-hub-section {
   margin-top: clamp(2.5rem, 4.5vw, 3.75rem);
   padding: clamp(1.35rem, 3vw, 2.5rem);
   border: var(--border-hairline) solid var(--border-subtle);
@@ -1299,6 +1301,10 @@ body[data-view="home"] .desktop-sidebar {
   background: var(--bg-surface);
   backdrop-filter: blur(0.5rem);
   box-shadow: var(--shadow-sm), inset 0 0.0625rem 0 var(--card-specular);
+}
+
+.editorial-article {
+  margin-top: 0;
 }
 
 .guide-header { max-width: 48rem; }
@@ -1319,7 +1325,13 @@ body[data-view="home"] .desktop-sidebar {
 .home-guide p,
 .tool-seo-guide h2,
 .tool-seo-guide h3,
-.tool-seo-guide p { margin: 0; }
+.tool-seo-guide p,
+.editorial-article h2,
+.editorial-article h3,
+.editorial-article p,
+.guides-hub-section h2,
+.guides-hub-section h3,
+.guides-hub-section p { margin: 0; }
 
 .guide-header h2 {
   max-width: 28ch;
@@ -1397,11 +1409,61 @@ body[data-view="home"] .desktop-sidebar {
 }
 
 .home-guide h3,
-.tool-seo-guide h3 {
+.tool-seo-guide h3,
+.editorial-article h3,
+.guides-hub-section h3 {
   font-size: 0.92rem;
   font-weight: 650;
   line-height: 1.4;
   letter-spacing: -0.01em;
+}
+
+.editorial-prose {
+  max-width: 68ch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.editorial-prose p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.72;
+}
+
+.editorial-section-first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.editorial-bullets {
+  max-width: 68ch;
+  margin: 0.9rem 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+
+.editorial-contact-card {
+  max-width: 38rem;
+  margin-top: 1rem;
+  padding: clamp(1rem, 2.2vw, 1.4rem);
+  border: var(--border-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.guide-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .related-tools-grid {

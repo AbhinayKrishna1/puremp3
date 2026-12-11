@@ -1,4 +1,5 @@
 import { global, state, $ } from './state.js';
+import { requestJSON } from './api.js';
 import { drawWaveform, renderTrimModeUI, renderMedleyList } from './media.js';
 import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
@@ -30,6 +31,7 @@ function setDocumentView(viewName) {
 
 export function renderNavigation() {
   const homeActive = state.view === 'home';
+  const guidesActive = state.view === 'page' && state.activePage && state.activePage.kind === 'guide';
   const strip = $('tool-strip');
   let stripHtml = `<a href="/" class="strip-tab ${homeActive ? 'active' : ''}" data-nav="home">${renderIcon('grid', 'ui-icon-sm')} All Tools</a>`;
   stripHtml += state.tools
@@ -38,6 +40,9 @@ export function renderNavigation() {
       return `<a href="${escapeHTML(t.slug)}" class="strip-tab ${isAct ? 'active' : ''}" data-tool="${t.id}">${renderIcon(t.icon, 'ui-icon-sm')} ${escapeHTML(t.shortName)}</a>`;
     })
     .join('');
+  if (state.guides && state.guides.length) {
+    stripHtml += `<a href="/audio-guides" class="strip-tab ${guidesActive ? 'active' : ''}" data-nav="guides">${renderIcon('book', 'ui-icon-sm')} Audio Guides</a>`;
+  }
   strip.innerHTML = stripHtml;
 
   strip.querySelectorAll('[data-nav="home"]').forEach((a) =>
@@ -45,6 +50,13 @@ export function renderNavigation() {
       if (!isSpaPlainClick(e)) return;
       e.preventDefault();
       navigateHome();
+    })
+  );
+  strip.querySelectorAll('[data-nav="guides"]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuidesHub();
     })
   );
   strip.querySelectorAll('[data-tool]').forEach((a) =>
@@ -77,6 +89,27 @@ export function renderNavigation() {
       })
       .join('');
   }
+  if (state.guides && state.guides.length) {
+    const isHubAct = state.view === 'page' && state.activePage && state.activePage.id === 'audio-guides';
+    sideHtml += `<div class="sidebar-group-title">Guides &amp; Tutorials</div>`;
+    sideHtml += `
+      <a href="/audio-guides" class="sidebar-nav-btn ${isHubAct ? 'active' : ''}" data-nav="guides">
+        ${renderIcon('book', 'ui-icon-sm')}
+        <span class="truncate">All Audio Guides</span>
+      </a>
+    `;
+    sideHtml += state.guides
+      .map((g) => {
+        const isGuideAct = state.view === 'page' && state.activePage && state.activePage.id === g.id;
+        return `
+          <a href="${escapeHTML(g.slug)}" class="sidebar-nav-btn ${isGuideAct ? 'active' : ''}" data-guide="${escapeHTML(g.id)}">
+            ${renderIcon('book', 'ui-icon-sm')}
+            <span class="truncate">${escapeHTML(g.shortTitle || g.title)}</span>
+          </a>
+        `;
+      })
+      .join('');
+  }
   sidebar.innerHTML = sideHtml;
   sidebar.querySelectorAll('[data-nav="home"]').forEach((a) =>
     a.addEventListener('click', (e) => {
@@ -85,11 +118,25 @@ export function renderNavigation() {
       navigateHome();
     })
   );
+  sidebar.querySelectorAll('[data-nav="guides"]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuidesHub();
+    })
+  );
   sidebar.querySelectorAll('[data-tool]').forEach((a) =>
     a.addEventListener('click', (e) => {
       if (!isSpaPlainClick(e)) return;
       e.preventDefault();
       openTool(a.getAttribute('data-tool'));
+    })
+  );
+  sidebar.querySelectorAll('[data-guide]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuide(a.getAttribute('data-guide'));
     })
   );
   refreshSlidingPills();
@@ -326,6 +373,26 @@ export function renderToolSeoGuide(tool) {
     )
     .join('');
 
+  const deepSectionsHtml = (guide.sections || [])
+    .map(
+      (sec) => `
+      <section class="guide-section">
+        <div class="guide-section-heading">
+          ${sec.kicker ? `<span class="guide-kicker">${escapeHTML(sec.kicker)}</span>` : ''}
+          <h2>${escapeHTML(sec.heading)}</h2>
+        </div>
+        <div class="editorial-prose sub-divider">
+          ${(sec.paragraphs || []).map((p) => `<p>${escapeHTML(p)}</p>`).join('')}
+        </div>
+        ${
+          Array.isArray(sec.bullets) && sec.bullets.length
+            ? `<ul class="editorial-bullets">${sec.bullets.map((b) => `<li>${escapeHTML(b)}</li>`).join('')}</ul>`
+            : ''
+        }
+      </section>`
+    )
+    .join('');
+
   const faqsHtml = (guide.faqs || [])
     .map(
       (faq) => `
@@ -335,6 +402,34 @@ export function renderToolSeoGuide(tool) {
       </section>`
     )
     .join('');
+
+  const relatedGuides = (guide.guideIds || [])
+    .map((gid) => (state.guides || []).find((g) => g.id === gid))
+    .filter(Boolean);
+
+  const relatedGuidesHtml = relatedGuides.length
+    ? `
+      <section class="guide-section" aria-labelledby="related-guides-heading">
+        <div class="guide-section-heading">
+          <span class="guide-kicker">Learn Step by Step</span>
+          <h2 id="related-guides-heading">In-Depth Audio Tutorials</h2>
+        </div>
+        <div class="related-tools-grid">
+          ${relatedGuides
+            .map(
+              (g) => `
+            <a href="${escapeHTML(g.slug)}" class="choice-card related-tool-card" data-open-guide="${escapeHTML(g.id)}">
+              <div class="row-between">
+                <strong class="text-sm">${escapeHTML(g.shortTitle || g.title)}</strong>
+                <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
+              </div>
+              <div class="text-xs text-muted">${escapeHTML(g.subtitle)}</div>
+            </a>`
+            )
+            .join('')}
+        </div>
+      </section>`
+    : '';
 
   const relatedTools = (guide.relatedIds || [])
     .map((rid) => state.tools.find((t) => t.id === rid))
@@ -380,6 +475,8 @@ export function renderToolSeoGuide(tool) {
       <ol class="guide-steps">${stepsHtml}</ol>
     </section>
 
+    ${deepSectionsHtml}
+
     <section class="guide-section" aria-labelledby="tool-faq-heading">
       <div class="guide-section-heading">
         <span class="guide-kicker">Common Questions</span>
@@ -387,6 +484,7 @@ export function renderToolSeoGuide(tool) {
       </div>
       <div class="guide-faq-grid">${faqsHtml}</div>
     </section>
+    ${relatedGuidesHtml}
     ${relatedHtml}
   `;
 
@@ -395,6 +493,13 @@ export function renderToolSeoGuide(tool) {
       if (!isSpaPlainClick(e)) return;
       e.preventDefault();
       openTool(a.getAttribute('data-related-tool'));
+    });
+  });
+  container.querySelectorAll('[data-open-guide]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuide(a.getAttribute('data-open-guide'));
     });
   });
 }
@@ -416,14 +521,57 @@ function pauseResultAudioPlayer() {
   }
 }
 
+export function renderHomeGuidesHub() {
+  const hubEl = $('home-guides-hub');
+  if (!hubEl) return;
+  const guides = state.guides || [];
+  if (!guides.length) {
+    hubEl.classList.add('hidden');
+    return;
+  }
+  hubEl.classList.remove('hidden');
+  hubEl.innerHTML = `
+    <header class="guide-header">
+      <span class="guide-kicker">Tutorials &amp; Audio Tips</span>
+      <h2 id="home-guides-heading">Practical Audio Mixing, Karaoke &amp; Format Guides</h2>
+      <p>Step-by-step guides written in plain English for wedding Sangeet medleys, singing practice, lecture cleanup, and everyday phone audio formats.</p>
+    </header>
+    <div class="related-tools-grid sub-divider">
+      ${guides
+        .map(
+          (g) => `
+        <a href="${escapeHTML(g.slug)}" class="choice-card related-tool-card" data-open-guide="${escapeHTML(g.id)}">
+          <div class="guide-meta-row">
+            <span class="tool-card-badge">${escapeHTML(g.category || 'Guide')}</span>
+            <span class="text-xs text-muted tabular">${escapeHTML(g.readTime || '5 min read')}</span>
+          </div>
+          <strong class="text-sm">${escapeHTML(g.title)}</strong>
+          <div class="text-xs text-muted">${escapeHTML(g.subtitle)}</div>
+        </a>`
+        )
+        .join('')}
+    </div>
+  `;
+  hubEl.querySelectorAll('[data-open-guide]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuide(a.getAttribute('data-open-guide'));
+    });
+  });
+}
+
 export function navigateHome(pushUrl = true) {
   runToolPreviewCleanup();
   global.PureAudioEngine.stopPreview();
   pauseResultAudioPlayer();
   state.view = 'home';
+  state.activePage = null;
   setDocumentView('home');
   $('view-home').classList.remove('hidden');
   $('view-workspace').classList.add('hidden');
+  if ($('view-page')) $('view-page').classList.add('hidden');
+  if ($('legal-modal-title')) $('legal-modal-title').textContent = '';
   const brand = state.config.brand || {};
   const brandName = brand.name || 'Audio Slice Lab';
   $('hero-heading').textContent = brand.heroHeading || '';
@@ -439,6 +587,7 @@ export function navigateHome(pushUrl = true) {
   }
   renderNavigation();
   renderHomeDirectory();
+  renderHomeGuidesHub();
   global.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -449,6 +598,7 @@ export function openTool(toolId, pushUrl = true) {
   const tool = state.tools.find((t) => t.id === toolId) || state.tools[0];
   if (!tool) return;
   state.activeTool = tool;
+  state.activePage = null;
   state.view = 'workspace';
   setDocumentView('workspace');
   state.trimMode = tool.defaultClipsMode || 'full';
@@ -462,6 +612,8 @@ export function openTool(toolId, pushUrl = true) {
 
   $('view-home').classList.add('hidden');
   $('view-workspace').classList.remove('hidden');
+  if ($('view-page')) $('view-page').classList.add('hidden');
+  if ($('legal-modal-title')) $('legal-modal-title').textContent = '';
 
   $('breadcrumb-cat').textContent = tool.category;
   $('ws-title').textContent = tool.title;
@@ -1014,4 +1166,313 @@ export function renderToolSpecificControls() {
   }
 
   box.classList.add('hidden');
+}
+
+function renderSectionsBodyHtml(sections = [], leadParagraphs = []) {
+  const introHtml = leadParagraphs.length
+    ? `<div class="editorial-prose">${leadParagraphs.map((p) => `<p>${escapeHTML(p)}</p>`).join('')}</div>`
+    : '';
+  const secHtml = sections
+    .map(
+      (sec, idx) => `
+      <section class="guide-section ${!introHtml && idx === 0 ? 'editorial-section-first' : ''}">
+        <div class="guide-section-heading">
+          ${sec.kicker ? `<span class="guide-kicker">${escapeHTML(sec.kicker)}</span>` : ''}
+          <h2>${escapeHTML(sec.heading)}</h2>
+        </div>
+        ${
+          Array.isArray(sec.paragraphs) && sec.paragraphs.length
+            ? `<div class="editorial-prose sub-divider">${sec.paragraphs.map((p) => `<p>${escapeHTML(p)}</p>`).join('')}</div>`
+            : ''
+        }
+        ${
+          Array.isArray(sec.bullets) && sec.bullets.length
+            ? `<ul class="editorial-bullets">${sec.bullets.map((b) => `<li>${escapeHTML(b)}</li>`).join('')}</ul>`
+            : ''
+        }
+      </section>`
+    )
+    .join('');
+  return introHtml + secHtml;
+}
+
+function activateStandalonePageView({ id, kind, breadcrumbCat, title, subtitle, slug, metaDescription, jsonLd, bodyHtml, pushUrl }) {
+  runToolPreviewCleanup();
+  global.PureAudioEngine.stopPreview();
+  pauseResultAudioPlayer();
+  state.view = 'page';
+  state.activePage = { id, kind };
+  setDocumentView('page');
+
+  $('view-home').classList.add('hidden');
+  $('view-workspace').classList.add('hidden');
+  $('view-page').classList.remove('hidden');
+
+  $('hero-heading').textContent = '';
+  $('hero-lead').textContent = '';
+  $('ws-title').textContent = '';
+
+  $('page-breadcrumb-home').textContent = `← All ${state.tools.length} Tools`;
+  $('page-breadcrumb-cat').textContent = breadcrumbCat;
+  $('legal-modal-title').textContent = title;
+  $('page-subtitle').textContent = subtitle || '';
+  $('page-article-body').innerHTML = bodyHtml;
+
+  const brand = (state.config && state.config.brand) || {};
+  const brandName = brand.name || 'Audio Slice Lab';
+  syncDocumentSeo({
+    title: `${title} — ${brandName}`,
+    description: metaDescription || subtitle || title,
+    canonicalPath: slug,
+    jsonLd,
+  });
+
+  renderNavigation();
+  if (pushUrl && global.history && global.history.pushState) {
+    global.history.pushState({ pageId: id, kind }, '', slug);
+  }
+  global.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+export function openGuidesHub(pushUrl = true) {
+  const brand = (state.config && state.config.brand) || {};
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const guides = state.guides || [];
+
+  const cardsHtml = guides
+    .map(
+      (g) => `
+      <a href="${escapeHTML(g.slug)}" class="choice-card related-tool-card" data-open-guide="${escapeHTML(g.id)}">
+        <div class="guide-meta-row">
+          <span class="tool-card-badge">${escapeHTML(g.category || 'Guide')}</span>
+          <span class="text-xs text-muted tabular">${escapeHTML(g.readTime || '5 min read')}</span>
+        </div>
+        <strong class="text-sm">${escapeHTML(g.title)}</strong>
+        <div class="text-xs text-muted">${escapeHTML(g.subtitle)}</div>
+      </a>`
+    )
+    .join('');
+
+  const bodyHtml = `
+    <header class="guide-header">
+      <span class="guide-kicker">Step-by-Step Tutorials</span>
+      <h2>Learn Audio Editing, Sangeet Mixing, AI Vocals &amp; Formats</h2>
+      <p>Clear, practical guides written in everyday language—no studio jargon required. Pick a topic below to read tips and jump straight into the matching browser tool.</p>
+    </header>
+    <div class="related-tools-grid sub-divider">${cardsHtml}</div>
+  `;
+
+  activateStandalonePageView({
+    id: 'audio-guides',
+    kind: 'guide',
+    breadcrumbCat: 'Guides & Tutorials',
+    title: 'Audio Editing, Mixing & Format Guides',
+    subtitle: 'Practical tutorials for wedding Sangeet dance medleys, studio AI karaoke & vocal separation, fixing quiet or one-ear recordings, and shrinking audio files.',
+    slug: '/audio-guides',
+    metaDescription: 'Read step-by-step plain-English guides on mixing wedding Sangeet dance songs, AI vocal removal, fixing quiet or one-ear audio, and converting OPUS/M4A to MP3.',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: `Audio Editing, Mixing & Format Guides — ${brand.name || 'Audio Slice Lab'}`,
+      url: `${siteUrl}/audio-guides`,
+    },
+    bodyHtml,
+    pushUrl,
+  });
+
+  $('page-article-body').querySelectorAll('[data-open-guide]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuide(a.getAttribute('data-open-guide'));
+    });
+  });
+}
+
+export function openGuide(guideId, pushUrl = true) {
+  const guide = (state.guides || []).find((g) => g.id === guideId);
+  if (!guide) {
+    openGuidesHub(pushUrl);
+    return;
+  }
+  const brand = (state.config && state.config.brand) || {};
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const fullUrl = `${siteUrl}${guide.slug}`;
+
+  const relatedTools = (guide.relatedToolIds || [])
+    .map((tid) => state.tools.find((t) => t.id === tid))
+    .filter(Boolean);
+
+  const relatedHtml = relatedTools.length
+    ? `
+      <section class="guide-section" aria-labelledby="guide-try-tools-heading">
+        <div class="guide-section-heading">
+          <span class="guide-kicker">Try It in Your Browser</span>
+          <h2 id="guide-try-tools-heading">Tools Mentioned in This Guide</h2>
+        </div>
+        <div class="related-tools-grid">
+          ${relatedTools
+            .map(
+              (t) => `
+            <a href="${escapeHTML(t.slug)}" class="choice-card related-tool-card" data-related-tool="${escapeHTML(t.id)}">
+              <div class="row-between">
+                <strong class="text-sm">${escapeHTML(t.shortName)}</strong>
+                <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
+              </div>
+              <div class="text-xs text-muted">${escapeHTML(t.subtitle)}</div>
+            </a>`
+            )
+            .join('')}
+        </div>
+      </section>`
+    : '';
+
+  const otherGuides = (state.guides || []).filter((g) => g.id !== guide.id).slice(0, 3);
+  const moreGuidesHtml = otherGuides.length
+    ? `
+      <section class="guide-section" aria-labelledby="more-guides-heading">
+        <div class="guide-section-heading">
+          <span class="guide-kicker">Keep Reading</span>
+          <h2 id="more-guides-heading">More Audio Guides</h2>
+        </div>
+        <div class="related-tools-grid">
+          ${otherGuides
+            .map(
+              (g) => `
+            <a href="${escapeHTML(g.slug)}" class="choice-card related-tool-card" data-open-guide="${escapeHTML(g.id)}">
+              <div class="row-between">
+                <strong class="text-sm">${escapeHTML(g.shortTitle || g.title)}</strong>
+                <span class="tool-card-arrow">${renderIcon('arrowUpRight', 'ui-icon-sm')}</span>
+              </div>
+              <div class="text-xs text-muted">${escapeHTML(g.subtitle)}</div>
+            </a>`
+            )
+            .join('')}
+        </div>
+      </section>`
+    : '';
+
+  const bodyHtml = renderSectionsBodyHtml(guide.sections || [], []) + relatedHtml + moreGuidesHtml;
+
+  activateStandalonePageView({
+    id: guide.id,
+    kind: 'guide',
+    breadcrumbCat: `${guide.category || 'Audio Guide'} • ${guide.readTime || '5 min read'}`,
+    title: guide.title,
+    subtitle: guide.subtitle,
+    slug: guide.slug,
+    metaDescription: guide.metaDescription || guide.subtitle,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Article',
+          headline: guide.title,
+          description: guide.metaDescription || guide.subtitle,
+          url: fullUrl,
+          author: { '@type': 'Organization', name: brand.name || 'Audio Slice Lab' },
+          publisher: { '@type': 'Organization', name: brand.name || 'Audio Slice Lab' },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: brand.name || 'Audio Slice Lab', item: `${siteUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Audio Guides', item: `${siteUrl}/audio-guides` },
+            { '@type': 'ListItem', position: 3, name: guide.shortTitle || guide.title, item: fullUrl },
+          ],
+        },
+      ],
+    },
+    bodyHtml,
+    pushUrl,
+  });
+
+  const articleEl = $('page-article-body');
+  articleEl.querySelectorAll('[data-related-tool]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openTool(a.getAttribute('data-related-tool'));
+    });
+  });
+  articleEl.querySelectorAll('[data-open-guide]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!isSpaPlainClick(e)) return;
+      e.preventDefault();
+      openGuide(a.getAttribute('data-open-guide'));
+    });
+  });
+}
+
+export function openLegalPage(pageId, pushUrl = true) {
+  const pages = (state.config && state.config.legalPages) || [];
+  const page = pages.find((p) => p.id === pageId);
+  if (!page) return;
+
+  const brand = (state.config && state.config.brand) || {};
+  const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const fullUrl = `${siteUrl}${page.slug}`;
+
+  const contactFormHtml = page.isContactForm
+    ? `
+      <div class="editorial-contact-card">
+        <form id="contact-form" class="stack-sm">
+          <input id="c-name" type="text" class="input-field" placeholder="Your Name" maxlength="120" required />
+          <input id="c-email" type="email" class="input-field" placeholder="Your Email Address" maxlength="160" required />
+          <textarea id="c-msg" class="input-field" rows="4" placeholder="Feature request, Pro Pass help, feedback, or inquiry..." maxlength="4000" required></textarea>
+          <button id="c-submit-btn" type="submit" class="btn btn-primary">Send Message</button>
+          <div id="c-status" class="text-xs"></div>
+        </form>
+      </div>`
+    : '';
+
+  const bodyHtml = contactFormHtml + renderSectionsBodyHtml(page.sections || [], page.paragraphs || []);
+  const schemaType = page.id === 'about' ? 'AboutPage' : page.id === 'contact' ? 'ContactPage' : 'WebPage';
+
+  activateStandalonePageView({
+    id: page.id,
+    kind: 'legal',
+    breadcrumbCat: page.kicker || 'Platform & Legal',
+    title: page.title,
+    subtitle: page.lead || (page.paragraphs && page.paragraphs[0]) || '',
+    slug: page.slug,
+    metaDescription: page.metaDescription || page.lead || page.title,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': schemaType,
+      name: `${page.title} — ${brand.name || 'Audio Slice Lab'}`,
+      url: fullUrl,
+      description: page.metaDescription || page.lead || page.title,
+    },
+    bodyHtml,
+    pushUrl,
+  });
+
+  if (page.isContactForm && $('contact-form')) {
+    $('contact-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const st = $('c-status');
+      const submitBtn = $('c-submit-btn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+      st.className = 'text-xs text-muted';
+      st.textContent = 'Sending your message...';
+      try {
+        const data = await requestJSON('/api/contact', {
+          name: $('c-name').value.trim(),
+          email: $('c-email').value.trim(),
+          message: $('c-msg').value.trim(),
+        });
+        st.className = 'text-xs text-success font-semibold';
+        st.textContent = data.message;
+        $('contact-form').reset();
+      } catch (error) {
+        st.className = 'text-xs text-danger';
+        st.textContent = `Message not sent: ${error.message}`;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Message';
+      }
+    });
+  }
 }

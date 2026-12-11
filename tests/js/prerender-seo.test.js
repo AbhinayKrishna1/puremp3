@@ -67,22 +67,77 @@ test('prerender-seo stamps unique canonicals, single H1s, link mesh, JSON-LD, 40
     assert.deepEqual(types, ['SoftwareApplication', 'BreadcrumbList', 'FAQPage']);
   }
 
-  // Legal Route, 404, Sitemap, IndexNow & AdSense Crawler checks
+  // Legal Route, Guides Hub, 6 Tutorial Guides, 404, Sitemap, IndexNow & AdSense Publisher checks
   assert.ok(homeHtml.includes('name="google-adsense-account" content="ca-pub-5964832942219527"'));
   assert.ok(homeHtml.includes('href="/privacy"'));
+  assert.ok(homeHtml.includes('href="/audio-guides"'));
+
+  const stripTagsToWords = (markup) =>
+    markup
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&[a-z0-9#]+;/gi, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+
+  for (const tool of config.tools) {
+    const file = path.join(root, 'public', `${tool.slug.slice(1)}.html`);
+    const html = readFileSync(file, 'utf8');
+    const guideMatch = html.match(/<article id="tool-seo-guide"[^>]*>([\s\S]*?)<\/article>/);
+    assert.ok(guideMatch && stripTagsToWords(guideMatch[1]) >= 420, `Tool guide on ${tool.slug} is too thin for AdSense`);
+  }
+
+  // Guides Hub + 6 Standalone Tutorial Guides
+  const hubHtml = readFileSync(path.join(root, 'public/audio-guides.html'), 'utf8');
+  assert.equal((hubHtml.match(/<h1\b/g) || []).length, 1, 'Guides hub must have strictly 1 <h1>');
+  assert.ok(hubHtml.includes('<link id="canonical-link" rel="canonical" href="https://audioslicelab.com/audio-guides" />'));
+
+  assert.ok(Array.isArray(config.guides) && config.guides.length >= 6, 'Expected at least 6 standalone editorial guides');
+  for (const guide of config.guides) {
+    const file = path.join(root, 'public', `${guide.slug.slice(1)}.html`);
+    assert.ok(existsSync(file), `Expected pre-rendered guide HTML at ${file}`);
+    const html = readFileSync(file, 'utf8');
+    const escapedTitle = guide.title.replace(/&/g, '&amp;');
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, `Guide page ${guide.slug} must have strictly 1 <h1>`);
+    assert.ok(!html.includes('class="home-guide"'), `Guide page ${guide.slug} must not duplicate homepage guide`);
+    assert.ok(html.includes(`<h1 id="legal-modal-title" class="workspace-title">${escapedTitle}</h1>`));
+    assert.ok(
+      html.includes(`<link id="canonical-link" rel="canonical" href="https://audioslicelab.com${guide.slug}" />`)
+    );
+    const articleMatch = html.match(/<article id="page-article-body"[^>]*>([\s\S]*?)<\/article>/);
+    assert.ok(
+      articleMatch && stripTagsToWords(articleMatch[1]) >= 550,
+      `Tutorial ${guide.slug} must contain substantial original editorial content`
+    );
+  }
+
+  // Standalone Legal & Publisher Trust Pages
   for (const legal of config.legalPages) {
     const file = path.join(root, 'public', `${legal.slug.slice(1)}.html`);
     assert.ok(existsSync(file), `Expected pre-rendered legal HTML at ${file}`);
     const html = readFileSync(file, 'utf8');
+    const escapedTitle = legal.title.replace(/&/g, '&amp;');
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, `Legal page ${legal.slug} must have strictly 1 <h1>`);
     assert.ok(!html.includes('class="home-guide"'), `Legal page ${legal.slug} must not duplicate homepage guide`);
+    assert.ok(!html.includes('id="legal-modal"'), `Legal page ${legal.slug} must be standalone, not a popup modal`);
     assert.ok(
       html.includes(`<link id="canonical-link" rel="canonical" href="https://audioslicelab.com${legal.slug}" />`)
     );
     assert.ok(html.includes('name="google-adsense-account" content="ca-pub-5964832942219527"'));
-    assert.ok(html.includes(`<h2 id="legal-modal-title" class="text-lg font-extrabold">${legal.title}</h2>`));
+    assert.ok(html.includes(`<h1 id="legal-modal-title" class="workspace-title">${escapedTitle}</h1>`));
+    if (!legal.isContactForm) {
+      const articleMatch = html.match(/<article id="page-article-body"[^>]*>([\s\S]*?)<\/article>/);
+      assert.ok(
+        articleMatch && stripTagsToWords(articleMatch[1]) >= 350,
+        `Legal page ${legal.slug} must have substantial publisher documentation`
+      );
+    }
   }
   const privacyHtml = readFileSync(path.join(root, 'public/privacy.html'), 'utf8');
-  assert.ok(privacyHtml.includes('Google AdSense may use cookies'));
+  assert.ok(privacyHtml.includes('Google AdSense'));
+  assert.ok(privacyHtml.includes('adssettings.google.com'));
 
   const notFoundHtml = readFileSync(path.join(root, 'public/404.html'), 'utf8');
   assert.ok(notFoundHtml.includes('name="robots" content="noindex, nofollow"'));
@@ -90,8 +145,15 @@ test('prerender-seo stamps unique canonicals, single H1s, link mesh, JSON-LD, 40
 
   const sitemapXml = readFileSync(path.join(root, 'public/sitemap.xml'), 'utf8');
   assert.ok(sitemapXml.includes('<loc>https://audioslicelab.com/</loc>'));
+  assert.ok(sitemapXml.includes('<loc>https://audioslicelab.com/audio-guides</loc>'));
   for (const tool of config.tools) {
     assert.ok(sitemapXml.includes(`<loc>https://audioslicelab.com${tool.slug}</loc>`));
+  }
+  for (const guide of config.guides) {
+    assert.ok(sitemapXml.includes(`<loc>https://audioslicelab.com${guide.slug}</loc>`));
+  }
+  for (const legal of config.legalPages) {
+    assert.ok(sitemapXml.includes(`<loc>https://audioslicelab.com${legal.slug}</loc>`));
   }
 
   const indexNowKey = config.brand.indexNowKey;

@@ -16,6 +16,7 @@ export async function loadConfiguration() {
 export function applyConfigDefaults(cfg) {
   state.config = cfg;
   state.tools = cfg.tools || [];
+  state.guides = cfg.guides || [];
   state.activeTool = state.tools[0] || null;
 
   const ad = cfg.audioDefaults || {};
