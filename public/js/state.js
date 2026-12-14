@@ -18,6 +18,7 @@ export const state = {
   bitrate: 192,
   isPro: false,
   countryCode: '',
+  adsgramBlockId: '',
 
   files: [],
   decodedBuffer: null,
