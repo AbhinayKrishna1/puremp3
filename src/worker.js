@@ -10,6 +10,8 @@
  *   - APP_HMAC_SECRET      (Custom 32+ char secret; auto-derived from RAZORPAY_KEY_SECRET if omitted)
  */
 
+import { handleTelegramSetup, handleTelegramWebhook } from './telegram-bot.js';
+
 let edgeConversionsToday = 0;
 let edgeDayKey = '';
 const aiDailyUsageSec = new Map();
@@ -216,6 +218,23 @@ function resolveGeoPlan(plans, requestedPlanId, countryCode) {
     if (wildcardMatch) return wildcardMatch;
   }
   return plans.find((p) => p.id === requestedPlanId) || null;
+}
+
+async function loadSiteBaseUrl(request, env) {
+  if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+    try {
+      const cfgUrl = new URL('/config/app-config.json', request.url);
+      const res = await env.ASSETS.fetch(new Request(cfgUrl.toString()));
+      if (res.ok) {
+        const cfg = await res.json();
+        const configured = cfg && cfg.brand && cfg.brand.siteUrl;
+        if (typeof configured === 'string' && configured.startsWith('https://')) {
+          return configured.replace(/\/+$/, '');
+        }
+      }
+    } catch (_) {}
+  }
+  return 'https://audioslicelab.com';
 }
 
 async function loadDynamicProConfig(request, env) {
@@ -442,10 +461,22 @@ export default {
         return jsonResponse(200, {
           status: 'ok',
           razorpay_configured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+          telegram_configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+        });
+      }
+      if (path === '/api/telegram/setup') {
+        const siteUrl = await loadSiteBaseUrl(request, env);
+        return await handleTelegramSetup({
+          env,
+          siteUrl,
+          cleanSecret,
+          hmacSha256Hex,
+          jsonResponse,
         });
       }
       if (path === '/api/stats/summary') {
         const country = getRequestCountryCode(request);
+        const adsgramBlockId = cleanSecret(env.ADSGRAM_BLOCK_ID);
         const cookieToken = parseCookieValue(request.headers.get('Cookie'), PRO_COOKIE_NAME);
         let proSession = null;
         if (cookieToken) {
@@ -466,6 +497,7 @@ export default {
           total_conversions: edgeConversionsToday,
           by_tool: {},
           country,
+          ...(adsgramBlockId ? { adsgram_block_id: adsgramBlockId } : {}),
           ...(proSession ? { pro_session: proSession } : {}),
         });
       }
@@ -484,6 +516,20 @@ export default {
     const body = await readJson(request);
     if (!body) {
       return jsonResponse(400, { ok: false, error: 'Valid JSON request body required' });
+    }
+
+    if (path === '/api/telegram/webhook') {
+      const siteUrl = await loadSiteBaseUrl(request, env);
+      return await handleTelegramWebhook({
+        request,
+        body,
+        env,
+        siteUrl,
+        cleanSecret,
+        hmacSha256Hex,
+        timingSafeEqualStr,
+        jsonResponse,
+      });
     }
 
     if (path === '/api/stats/track') {

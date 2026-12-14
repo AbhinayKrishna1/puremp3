@@ -26,6 +26,14 @@ export function applyTheme(theme) {
 }
 
 export async function initBackendState() {
+  try {
+    if (global.location && global.location.search) {
+      if (new URLSearchParams(global.location.search).get('tg') === '1') {
+        sessionStorage.setItem('asl_tg_miniapp', '1');
+      }
+    }
+  } catch (_) {}
+
   const savedToken = localStorage.getItem(STORAGE_KEYS.proToken);
   const savedKey = localStorage.getItem(STORAGE_KEYS.licenseKey);
   if (savedToken || savedKey) {
@@ -77,6 +85,9 @@ export async function initBackendState() {
         }
       } catch (_) {}
       activateProUI(data.pro_session.expires_at);
+    }
+    if (data && typeof data.adsgram_block_id === 'string' && data.adsgram_block_id.trim()) {
+      state.adsgramBlockId = data.adsgram_block_id.trim();
     }
     if (data && typeof data.country === 'string' && /^[A-Z]{2}$/.test(data.country)) {
       state.countryCode = data.country;

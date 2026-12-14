@@ -648,3 +648,119 @@ test('worker /api/pro/recover restores passes by Payment ID or Phone + UPI RRN/E
   const rLimited = await recover({ payment_id: 'pay_Recent99PassAbc' }, '203.0.113.99');
   assert.equal(rLimited.status, 429);
 });
+
+test('Telegram bot /api/telegram/setup registers webhook & commands and /api/telegram/webhook answers commands, prompts, and audio drops securely', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const botToken = '123456789:AAFakeTelegramBotTokenValue987654';
+  const env = makeEnv(defaultPro, {
+    TELEGRAM_BOT_TOKEN: ` "${botToken}" `,
+    ADSGRAM_BLOCK_ID: 'int-9876',
+    ASSETS: {
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            brand: { siteUrl: 'https://audioslicelab.com' },
+            monetization: { pro: defaultPro },
+          }),
+          { status: 200 }
+        ),
+    },
+  });
+
+  const tgCalls = [];
+  let registeredSecret = '';
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    const method = u.split('/').pop();
+    const payload = opts && opts.body ? JSON.parse(opts.body) : {};
+    tgCalls.push({ method, payload });
+    if (method === 'getMe') {
+      return new Response(JSON.stringify({ ok: true, result: { username: 'AudioSliceLabBot' } }), { status: 200 });
+    }
+    if (method === 'setWebhook') {
+      registeredSecret = payload.secret_token;
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+
+  // 1. Setup registers webhook, 11 commands, and Open Studio Mini App button without leaking token
+  const setupRes = await worker.fetch(new Request('https://audioslicelab.com/api/telegram/setup'), env);
+  assert.equal(setupRes.status, 200);
+  const setupData = await setupRes.json();
+  assert.equal(setupData.ok, true);
+  assert.equal(setupData.bot_username, '@AudioSliceLabBot');
+  assert.equal(setupData.commands_registered, 11);
+  assert.equal(JSON.stringify(setupData).includes(botToken), false);
+  assert.ok(registeredSecret.length >= 32);
+
+  // 2. Rejects unsigned/forged webhook requests with 401
+  const badHook = await worker.fetch(
+    new Request('https://audioslicelab.com/api/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'wrong' },
+      body: JSON.stringify({ message: { chat: { id: 42, type: 'private' }, text: '/start' } }),
+    }),
+    env
+  );
+  assert.equal(badHook.status, 401);
+
+  const postHook = (update) =>
+    worker.fetch(
+      new Request('https://audioslicelab.com/api/telegram/webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Bot-Api-Secret-Token': registeredSecret,
+        },
+        body: JSON.stringify(update),
+      }),
+      env
+    );
+
+  // 3. /start sends private web_app Mini App keyboard (?tg=1)
+  tgCalls.length = 0;
+  const startRes = await postHook({
+    message: { chat: { id: 101, type: 'private' }, from: { first_name: 'Abhinay' }, text: '/start' },
+  });
+  assert.equal(startRes.status, 200);
+  assert.equal(tgCalls[0].method, 'sendMessage');
+  assert.match(tgCalls[0].payload.text, /Abhinay/);
+  assert.equal(
+    tgCalls[0].payload.reply_markup.inline_keyboard[0][0].web_app.url,
+    'https://audioslicelab.com/vocal-remover-karaoke-maker?tg=1'
+  );
+
+  // 4. Natural-language prompt matches Sangeet Medley tool
+  tgCalls.length = 0;
+  await postHook({
+    message: {
+      chat: { id: 101, type: 'private' },
+      from: { first_name: 'Abhinay' },
+      text: 'how can I combine songs for wedding sangeet dance?',
+    },
+  });
+  assert.equal(
+    tgCalls[0].payload.reply_markup.inline_keyboard[0][0].web_app.url,
+    'https://audioslicelab.com/dance-song-mashup-maker?tg=1'
+  );
+
+  // 5. Forwarded voice note suggests voice tools
+  tgCalls.length = 0;
+  await postHook({
+    message: {
+      chat: { id: 101, type: 'private' },
+      from: { first_name: 'Abhinay' },
+      voice: { file_id: 'voice_123', duration: 12 },
+    },
+  });
+  assert.match(tgCalls[0].payload.text, /voice note/);
+  assert.equal(
+    tgCalls[0].payload.reply_markup.inline_keyboard[0][0].web_app.url,
+    'https://audioslicelab.com/whatsapp-opus-to-mp3?tg=1'
+  );
+});
