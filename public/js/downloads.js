@@ -23,8 +23,29 @@ function isTelegramMiniAppSession() {
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1') {
       return true;
     }
+    if (global.Telegram && global.Telegram.WebApp && global.Telegram.WebApp.initData) {
+      return true;
+    }
   } catch (_) {}
   return false;
+}
+
+function getTelegramInitData() {
+  try {
+    const wa = global.Telegram && global.Telegram.WebApp;
+    if (wa && typeof wa.initData === 'string' && wa.initData.length > 0) {
+      return wa.initData;
+    }
+    const rawHash =
+      (global.location && global.location.hash) ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_hash')) ||
+      '';
+    if (rawHash.includes('tgWebAppData=')) {
+      const decoded = new URLSearchParams(rawHash.replace(/^#/, '')).get('tgWebAppData');
+      if (decoded) return decoded;
+    }
+  } catch (_) {}
+  return '';
 }
 
 function loadAdsgramSdk() {
@@ -41,7 +62,7 @@ function loadAdsgramSdk() {
       if (!val) adsgramScriptPromise = null;
       resolve(val);
     };
-    const timer = setTimeout(() => finish(null), 2000);
+    const timer = setTimeout(() => finish(null), 4500);
     const script = document.createElement('script');
     script.src = 'https://sad.adsgram.ai/js/sad.min.js';
     script.async = true;
@@ -73,23 +94,131 @@ function performDirectBlobSave(blob, filename) {
   }, 60000);
 }
 
-export async function triggerBlobDownload(blob, filename) {
-  if (
-    !state.isPro &&
-    state.adsgramBlockId &&
-    isTelegramMiniAppSession() &&
-    Date.now() - lastTgAdShownMs >= TG_AD_COOLDOWN_MS
-  ) {
-    try {
-      const sdk = await loadAdsgramSdk();
-      if (sdk) {
-        const controller = sdk.init({ blockId: state.adsgramBlockId });
-        if (controller && typeof controller.show === 'function') {
-          await controller.show().catch(() => null);
-          lastTgAdShownMs = Date.now();
-        }
-      }
-    } catch (_) {}
+function performHttpsAttachmentSave(downloadUrl, filename) {
+  const a = document.createElement('a');
+  a.href = downloadUrl;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function stageTelegramDownload(blob, filename) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+  try {
+    const initData = getTelegramInitData();
+    const headers = {
+      'Content-Type': blob.type || (/\.zip$/i.test(filename) ? 'application/zip' : 'audio/mpeg'),
+    };
+    if (initData) {
+      headers['X-Telegram-Init-Data'] = initData;
+    }
+    const res = await fetch(`/api/telegram/stage-download?filename=${encodeURIComponent(filename)}`, {
+      method: 'POST',
+      headers,
+      body: blob,
+      ...(ctrl ? { signal: ctrl.signal } : {}),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data && data.ok && data.download_url ? data : null;
+  } catch (_) {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+async function maybeShowTelegramAd() {
+  if (state.isPro || !state.adsgramBlockId || Date.now() - lastTgAdShownMs < TG_AD_COOLDOWN_MS) {
+    return;
+  }
+  try {
+    const sdk = await loadAdsgramSdk();
+    if (sdk) {
+      const controller = sdk.init({ blockId: state.adsgramBlockId });
+      if (controller && typeof controller.show === 'function') {
+        await controller.show().catch(() => null);
+        lastTgAdShownMs = Date.now();
+      }
+    }
+  } catch (_) {}
+}
+
+export async function triggerBlobDownload(blob, filename, explicitBtn = null) {
+  if (!isTelegramMiniAppSession()) {
+    performDirectBlobSave(blob, filename);
+    return;
+  }
+
+  const targetBtn =
+    explicitBtn ||
+    (state.mainDownloadBlob === blob && typeof document !== 'undefined'
+      ? document.getElementById('download-main-btn')
+      : null);
+  const prevLabel = targetBtn ? targetBtn.textContent : '';
+  if (targetBtn) {
+    targetBtn.disabled = true;
+    targetBtn.textContent = '⏳ Preparing Download...';
+  }
+
+  let staged = null;
+  try {
+    const [stageResult] = await Promise.all([
+      stageTelegramDownload(blob, filename),
+      maybeShowTelegramAd(),
+    ]);
+    staged = stageResult;
+  } finally {
+    if (targetBtn) {
+      targetBtn.disabled = false;
+      targetBtn.textContent = prevLabel;
+    }
+  }
+
+  if (staged && staged.download_url) {
+    const wa = global.Telegram && global.Telegram.WebApp;
+    let nativeTriggered = false;
+    if (wa && typeof wa.downloadFile === 'function') {
+      try {
+        if (typeof wa.isVersionAtLeast !== 'function' || wa.isVersionAtLeast('8.0')) {
+          wa.downloadFile({
+            url: staged.download_url,
+            file_name: staged.filename || filename,
+          });
+          nativeTriggered = true;
+        }
+      } catch (_) {
+        nativeTriggered = false;
+      }
+    }
+
+    if (!nativeTriggered) {
+      if (wa && typeof wa.openLink === 'function' && !staged.sent_to_chat) {
+        try {
+          wa.openLink(staged.download_url);
+          nativeTriggered = true;
+        } catch (_) {}
+      }
+      if (!nativeTriggered && !staged.sent_to_chat) {
+        performHttpsAttachmentSave(staged.download_url, staged.filename || filename);
+      }
+    }
+
+    if (targetBtn && staged.sent_to_chat) {
+      targetBtn.textContent = nativeTriggered
+        ? '✓ Downloading + Sent to Bot Chat!'
+        : '✓ Sent to @AudioSliceLabBot Chat!';
+      setTimeout(() => {
+        if (targetBtn && targetBtn.isConnected) {
+          targetBtn.textContent = prevLabel;
+        }
+      }, 4500);
+    }
+    return;
+  }
+
   performDirectBlobSave(blob, filename);
 }

@@ -7,6 +7,50 @@ import { openProModal } from './dialogs.js';
 import { renderIcon } from './icons.js';
 import { fetchAiQuotaStatus, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
 
+export function initTelegramMiniAppBridge() {
+  try {
+    const loc = global.location;
+    if (!loc) return;
+    const hasTgParam = Boolean(loc.search && new URLSearchParams(loc.search).get('tg') === '1');
+    const hasTgHash = Boolean(loc.hash && loc.hash.includes('tgWebAppData'));
+    const hasSavedFlag = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1';
+
+    if (!hasTgParam && !hasTgHash && !hasSavedFlag && !global.TelegramWebviewProxy) {
+      return;
+    }
+
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('asl_tg_miniapp', '1');
+      if (hasTgHash) {
+        sessionStorage.setItem('asl_tg_hash', loc.hash);
+      }
+    }
+
+    const activateTgApp = () => {
+      const wa = global.Telegram && global.Telegram.WebApp;
+      if (!wa) return;
+      try {
+        if (typeof wa.ready === 'function') wa.ready();
+        if (typeof wa.expand === 'function') wa.expand();
+      } catch (_) {}
+    };
+
+    if (global.Telegram && global.Telegram.WebApp) {
+      activateTgApp();
+      return;
+    }
+
+    if (typeof document !== 'undefined' && !document.querySelector('script[data-tg-webapp]')) {
+      const s = document.createElement('script');
+      s.src = 'https://telegram.org/js/telegram-web-app.js';
+      s.async = true;
+      s.dataset.tgWebapp = '1';
+      s.onload = activateTgApp;
+      document.head.appendChild(s);
+    }
+  } catch (_) {}
+}
+
 export function initTheme() {
   const saved = localStorage.getItem(STORAGE_KEYS.theme);
   const prefersDark = global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches;

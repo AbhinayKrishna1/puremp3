@@ -247,37 +247,47 @@ function mountAmbientSmokeStage() {
 
   let lastDrawMs = 0;
   let rafId = null;
+  let isScrolling = false;
+  let scrollIdleTimer = null;
+  let lockedVw = 0;
+  let lockedVh = 0;
 
   const renderSmokeFrame = (tSec) => {
     const vw = Math.max(320, global.innerWidth || 1280);
     const vh = Math.max(320, global.innerHeight || 800);
-    // Intentionally compact resolution so GPU upscaling produces smooth, organic smokey softness
-    const cw = Math.min(440, Math.max(240, Math.round(vw * 0.3)));
-    const ch = Math.min(280, Math.max(160, Math.round(vh * 0.3)));
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
+    // Ignore <140px vertical URL-bar retract/expand on mobile so GPU canvas never reallocates mid-scroll
+    if (!lockedVw || Math.abs(vw - lockedVw) > 8 || Math.abs(vh - lockedVh) > 140) {
+      lockedVw = vw;
+      lockedVh = vh;
+      const cw = Math.min(360, Math.max(200, Math.round(vw * 0.24)));
+      const ch = Math.min(220, Math.max(140, Math.round(vh * 0.24)));
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
     }
 
+    const cw = canvas.width;
+    const ch = canvas.height;
     ctx.clearRect(0, 0, cw, ch);
     const pal = getPalette();
 
     // 1. Flowing, curling smokey vapor ribbons across the background
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const segs = 28;
+    const segs = 24;
 
     for (const p of plumes) {
       const rgb = pal[p.role];
       const baseAlpha = p.alpha * pal.boost;
 
       for (let pass = 0; pass < 2; pass++) {
-        const widthScale = pass === 0 ? 1.0 : 0.42;
-        const passAlpha = pass === 0 ? baseAlpha * 0.65 : baseAlpha;
+        const widthScale = pass === 0 ? 1.18 : 0.48;
+        const passAlpha = pass === 0 ? baseAlpha * 0.62 : baseAlpha * 0.95;
         const grad = ctx.createLinearGradient(0, 0, cw, 0);
         grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
         grad.addColorStop(0.22, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
-        grad.addColorStop(0.55, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha * 1.2})`);
+        grad.addColorStop(0.55, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha * 1.18})`);
         grad.addColorStop(0.82, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${passAlpha})`);
         grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
 
@@ -292,7 +302,7 @@ function mountAmbientSmokeStage() {
           else ctx.lineTo(x, y);
         }
         ctx.strokeStyle = grad;
-        ctx.lineWidth = p.thick * widthScale * (ch / 240);
+        ctx.lineWidth = p.thick * widthScale * (ch / 210);
         ctx.stroke();
       }
     }
@@ -304,14 +314,14 @@ function mountAmbientSmokeStage() {
       const xNorm = m.x + Math.sin(tSec * m.swayFreq + m.phase) * m.swayAmp;
       const edgeFade = Math.sin(Math.PI * yNorm);
       const pulse = 0.65 + 0.35 * Math.sin(tSec * 1.4 + m.phase);
-      const alpha = edgeFade * pulse * 0.48 * pal.boost;
+      const alpha = edgeFade * pulse * 0.45 * pal.boost;
       if (alpha <= 0.02) continue;
 
       const px = xNorm * cw;
       const py = yNorm * ch;
       const glowR = m.r * 3.8;
       const radGrad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
-      radGrad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.75, alpha * 1.45)})`);
+      radGrad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.72, alpha * 1.4)})`);
       radGrad.addColorStop(0.4, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha * 0.45})`);
       radGrad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
       ctx.fillStyle = radGrad;
@@ -323,9 +333,8 @@ function mountAmbientSmokeStage() {
 
   const loop = (nowMs) => {
     rafId = null;
-    if (document.hidden) return;
-    // Cap at ~30fps for silky atmospheric smoke with near-zero mobile battery use
-    if (nowMs - lastDrawMs >= 32) {
+    if (document.hidden || isScrolling) return;
+    if (nowMs - lastDrawMs >= 42) {
       lastDrawMs = nowMs;
       renderSmokeFrame(nowMs * 0.001);
     }
@@ -339,10 +348,29 @@ function mountAmbientSmokeStage() {
       renderSmokeFrame(2.5);
       return;
     }
-    if (rafId === null && !document.hidden) {
+    if (rafId === null && !document.hidden && !isScrolling) {
       rafId = requestAnimationFrame(loop);
     }
   };
+
+  // Yield 100% of GPU frame budget during active finger/trackpad scrolling for 120Hz silk
+  global.addEventListener(
+    'scroll',
+    () => {
+      isScrolling = true;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (scrollIdleTimer !== null) clearTimeout(scrollIdleTimer);
+      scrollIdleTimer = setTimeout(() => {
+        scrollIdleTimer = null;
+        isScrolling = false;
+        startOrWake();
+      }, 140);
+    },
+    { passive: true }
+  );
 
   document.addEventListener('visibilitychange', startOrWake);
   if (global.MutationObserver) {

@@ -4,12 +4,15 @@ import { requireProAccess } from './backend.js';
 import { revokeOldUrls } from './downloads.js';
 import { updateInspectorSummary, showError, hideError, escapeHTML, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
+import { abortActiveAiWorker } from './ai-vocal-client.js';
 
 let activePreviewTag = null;
 let currentDecodeId = 0;
+let cachedWavePeaks = null;
 
 export async function handleSelectedFiles(fileList) {
   if (!fileList || !fileList.length) return;
+  abortActiveAiWorker();
   hideError();
   global.PureAudioEngine.stopPreview();
   state.isPlayingFull = false;
@@ -96,9 +99,19 @@ export function drawWaveform() {
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
 
-  // Compute dynamic bar count based on actual rendered container width
+  // Compute & cache dynamic bar peaks per buffer + bucket count so 120fps drag/resize never rescans PCM
   const dynamicBuckets = Math.max(40, Math.min(320, Math.floor(width / 4.5)));
-  const peaks = global.PureAudioEngine.extractWaveformPeaks(state.decodedBuffer, dynamicBuckets);
+  let peaks;
+  if (
+    cachedWavePeaks &&
+    cachedWavePeaks.buffer === state.decodedBuffer &&
+    cachedWavePeaks.buckets === dynamicBuckets
+  ) {
+    peaks = cachedWavePeaks.peaks;
+  } else {
+    peaks = global.PureAudioEngine.extractWaveformPeaks(state.decodedBuffer, dynamicBuckets);
+    cachedWavePeaks = { buffer: state.decodedBuffer, buckets: dynamicBuckets, peaks };
+  }
 
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);

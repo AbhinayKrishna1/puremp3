@@ -10,7 +10,13 @@
  *   - APP_HMAC_SECRET      (Custom 32+ char secret; auto-derived from RAZORPAY_KEY_SECRET if omitted)
  */
 
-import { handleTelegramSetup, handleTelegramWebhook } from './telegram-bot.js';
+import {
+  handleTelegramSetup,
+  handleTelegramWebhook,
+  handleTelegramStageDownload,
+  handleTelegramServeDownload,
+  resetTelegramDownloadsForTests,
+} from './telegram-bot.js';
 
 let edgeConversionsToday = 0;
 let edgeDayKey = '';
@@ -23,6 +29,7 @@ export function resetWorkerMemoryForTests() {
   aiDailyUsageSec.clear();
   contactHourlyCount.clear();
   recoverHourlyCount.clear();
+  resetTelegramDownloadsForTests();
   edgeConversionsToday = 0;
 }
 
@@ -456,6 +463,17 @@ export default {
       aiDailyUsageSec.clear();
     }
 
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      path.startsWith('/api/telegram/download/')
+    ) {
+      return await handleTelegramServeDownload({
+        path,
+        method: request.method,
+        jsonResponse,
+      });
+    }
+
     if (request.method === 'GET') {
       if (path === '/api/health') {
         return jsonResponse(200, {
@@ -511,6 +529,19 @@ export default {
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) {
       return jsonResponse(403, { ok: false, error: 'Cross-origin requests are not allowed' });
+    }
+
+    if (path === '/api/telegram/stage-download') {
+      const siteUrl = await loadSiteBaseUrl(request, env);
+      return await handleTelegramStageDownload({
+        request,
+        url,
+        env,
+        siteUrl,
+        cleanSecret,
+        timingSafeEqualStr,
+        jsonResponse,
+      });
     }
 
     const body = await readJson(request);

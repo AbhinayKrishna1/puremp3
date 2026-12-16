@@ -1,11 +1,14 @@
 import { global, state, $ } from './state.js';
 import { requestJSON } from './api.js';
-import { drawWaveform, renderTrimModeUI, renderMedleyList } from './media.js';
+import { seedClipsForDuration } from './configuration.js';
+import { revokeOldUrls } from './downloads.js';
+import { drawWaveform, renderTrimModeUI, renderClipsList, renderMedleyList } from './media.js';
 import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 import { refreshSlidingPills } from './hover-fx.js';
 import {
   separateStemsSmart,
+  abortActiveAiWorker,
   fetchAiQuotaStatus,
   formatAiQuotaBadgeText,
   refreshAiQuotaBadgeDOM,
@@ -27,6 +30,19 @@ export function getDynamicCategories() {
 
 function setDocumentView(viewName) {
   document.body.dataset.view = viewName;
+}
+
+function pushSpaRoute(stateObj, targetPath) {
+  if (!global.history || !global.history.pushState) return;
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1') {
+      const savedHash = sessionStorage.getItem('asl_tg_hash') || '';
+      const sep = targetPath.includes('?') ? '&' : '?';
+      global.history.pushState(stateObj, '', `${targetPath}${sep}tg=1${savedHash}`);
+      return;
+    }
+  } catch (_) {}
+  global.history.pushState(stateObj, '', targetPath);
 }
 
 export function renderNavigation() {
@@ -578,6 +594,7 @@ export function renderHomeGuidesHub() {
 }
 
 export function navigateHome(pushUrl = true) {
+  abortActiveAiWorker();
   runToolPreviewCleanup();
   global.PureAudioEngine.stopPreview();
   pauseResultAudioPlayer();
@@ -598,21 +615,45 @@ export function navigateHome(pushUrl = true) {
     canonicalPath: '/',
     jsonLd: buildHomeJsonLd(brand),
   });
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({}, '', '/');
+  if (pushUrl) {
+    pushSpaRoute({}, '/');
   }
   renderNavigation();
   renderHomeDirectory();
   renderHomeGuidesHub();
-  global.scrollTo({ top: 0, behavior: 'smooth' });
+  global.scrollTo(0, 0);
 }
 
-export function openTool(toolId, pushUrl = true) {
+export function openTool(toolId, pushUrl = true, preserveLoadedMedia = false) {
+  abortActiveAiWorker();
   runToolPreviewCleanup();
   global.PureAudioEngine.stopPreview();
   pauseResultAudioPlayer();
   const tool = state.tools.find((t) => t.id === toolId) || state.tools[0];
   if (!tool) return;
+
+  if (!preserveLoadedMedia) {
+    revokeOldUrls();
+    state.files = [];
+    state.decodedBuffer = null;
+    state.cachedStems = null;
+    state.overlayVoiceBuffer = null;
+    state.overlayVoiceName = '';
+    state.mainDownloadBlob = null;
+    state.mainDownloadFilename = '';
+    state.lastOutputBuffer = null;
+    state.lastOutputBlob = null;
+    state.isPlayingFull = false;
+    seedClipsForDuration(120);
+    if ($('loaded-file-panel')) $('loaded-file-panel').classList.add('hidden');
+    if ($('dropzone')) $('dropzone').classList.remove('hidden');
+    if ($('batch-files-badge')) $('batch-files-badge').classList.add('hidden');
+    if ($('separate-downloads-list')) $('separate-downloads-list').classList.add('hidden');
+    if ($('result-chain-bar')) $('result-chain-bar').classList.add('hidden');
+    if ($('preview-full-btn')) $('preview-full-btn').textContent = '▶ Play';
+    renderClipsList();
+  }
+
   state.activeTool = tool;
   state.activePage = null;
   state.view = 'workspace';
@@ -684,11 +725,11 @@ export function openTool(toolId, pushUrl = true) {
   updateInspectorSummary();
   renderNavigation();
 
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({ toolId: tool.id }, '', tool.slug);
+  if (pushUrl) {
+    pushSpaRoute({ toolId: tool.id }, tool.slug);
   }
   requestAnimationFrame(() => drawWaveform());
-  global.scrollTo({ top: 0, behavior: 'smooth' });
+  global.scrollTo(0, 0);
 }
 
 let effectSamplePlaying = false;
@@ -1346,17 +1387,29 @@ export function renderToolSpecificControls() {
     let savedVoicePct = state.overlayVoicePct || 120;
     let savedMusicPct = state.overlayMusicPct || 75;
 
+    const setVoRangeFill = (el, val, maxVal) => {
+      if (!el) return;
+      const ratio = Math.max(0, Math.min(100, (Number(val) / maxVal) * 100));
+      el.style.setProperty('--fill', `${ratio.toFixed(1)}%`);
+    };
+
     const syncVoSlidersUI = () => {
-      $('vo-voice-slider').value = String(state.overlayVoicePct);
+      const vSl = $('vo-voice-slider');
+      const mSl = $('vo-music-slider');
+      vSl.value = String(state.overlayVoicePct);
+      setVoRangeFill(vSl, state.overlayVoicePct, 200);
       $('vo-voice-val').textContent = `${state.overlayVoicePct}%`;
       $('vo-voice-row').classList.toggle('is-muted', state.overlayVoicePct === 0);
       $('vo-mute-voice-btn').innerHTML = renderIcon(state.overlayVoicePct === 0 ? 'vocal-off' : 'mic', 'ui-icon-sm');
 
-      $('vo-music-slider').value = String(state.overlayMusicPct);
+      mSl.value = String(state.overlayMusicPct);
+      setVoRangeFill(mSl, state.overlayMusicPct, 150);
       $('vo-music-val').textContent = `${state.overlayMusicPct}%`;
       $('vo-music-row').classList.toggle('is-muted', state.overlayMusicPct === 0);
       $('vo-mute-music-btn').innerHTML = renderIcon(state.overlayMusicPct === 0 ? 'volume-off' : 'volume', 'ui-icon-sm');
     };
+
+    syncVoSlidersUI();
 
     $('vo-voice-slider').addEventListener('input', (e) => {
       state.overlayVoicePct = Number(e.target.value);
@@ -1387,9 +1440,11 @@ export function renderToolSpecificControls() {
 
     const startInp = $('vo-start-input');
     if (startInp) {
-      startInp.addEventListener('change', (e) => {
+      const syncStartOffset = (e) => {
         state.overlayStartSec = e.target.value.trim() || '0:00';
-      });
+      };
+      startInp.addEventListener('input', syncStartOffset);
+      startInp.addEventListener('change', syncStartOffset);
     }
 
     const previewMixBtn = $('vo-preview-mix-btn');
@@ -1716,6 +1771,8 @@ export function renderToolSpecificControls() {
       }
       hideError();
       playLiveBtn.disabled = true;
+      const mainActionBtn = $('convert-action-btn');
+      if (mainActionBtn) mainActionBtn.disabled = true;
       try {
         if (!state.cachedStems || state.cachedStems.sourceBuffer !== state.decodedBuffer) {
           pausedOffset = 0;
@@ -1744,7 +1801,11 @@ export function renderToolSpecificControls() {
         clearSeekTimer();
         playLiveBtn.disabled = false;
         playLiveBtn.textContent = '▶ Listen Preview';
-        showError(err.message || 'Unable to prepare live preview.');
+        if (!(err && err.isCancelled)) {
+          showError(err.message || 'Unable to prepare live preview.');
+        }
+      } finally {
+        if (mainActionBtn) mainActionBtn.disabled = false;
       }
     });
     return;
@@ -1782,6 +1843,7 @@ function renderSectionsBodyHtml(sections = [], leadParagraphs = []) {
 }
 
 function activateStandalonePageView({ id, kind, breadcrumbCat, title, subtitle, slug, metaDescription, jsonLd, bodyHtml, pushUrl }) {
+  abortActiveAiWorker();
   runToolPreviewCleanup();
   global.PureAudioEngine.stopPreview();
   pauseResultAudioPlayer();
@@ -1813,10 +1875,10 @@ function activateStandalonePageView({ id, kind, breadcrumbCat, title, subtitle, 
   });
 
   renderNavigation();
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({ pageId: id, kind }, '', slug);
+  if (pushUrl) {
+    pushSpaRoute({ pageId: id, kind }, slug);
   }
-  global.scrollTo({ top: 0, behavior: 'smooth' });
+  global.scrollTo(0, 0);
 }
 
 export function openGuidesHub(pushUrl = true) {

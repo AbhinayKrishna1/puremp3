@@ -11,6 +11,13 @@ import { openProModal } from './dialogs.js';
 let sharedWorker = null;
 let nextJobId = 1;
 const pendingJobs = new Map();
+let activeLambdaJob = null;
+
+function makeCancelledError() {
+  const e = new Error('Separation cancelled');
+  e.isCancelled = true;
+  return e;
+}
 
 export class AiQuotaError extends Error {
   constructor(message, isPro = false) {
@@ -216,9 +223,16 @@ function getOrCreateWorker() {
 }
 
 export function abortActiveAiWorker() {
+  if (activeLambdaJob) {
+    try {
+      activeLambdaJob.clearPulse();
+      activeLambdaJob.controller.abort();
+    } catch (_) {}
+    activeLambdaJob = null;
+  }
   if (!sharedWorker) return;
   for (const [, entry] of pendingJobs) {
-    entry.reject(new Error('Separation cancelled'));
+    entry.reject(makeCancelledError());
   }
   pendingJobs.clear();
   sharedWorker.terminate();
@@ -614,19 +628,44 @@ export function stitchOverlappingStemSlices(alignedSlices, plan, totalSamples, s
   };
 }
 
-async function invokeLambdaSlice(sliceBuf, lambdaUrl) {
+function createSliceTimeoutSignal(parentSignal, timeoutMs = 80000) {
+  const ctrl = new AbortController();
+  const onParentAbort = () => ctrl.abort(makeCancelledError());
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      ctrl.abort(makeCancelledError());
+      return { signal: ctrl.signal, cleanup: () => {} };
+    }
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    ctrl.abort(new Error('AI Studio slice timed out'));
+  }, timeoutMs);
+  const cleanup = () => {
+    clearTimeout(timer);
+    if (parentSignal) parentSignal.removeEventListener('abort', onParentAbort);
+  };
+  return { signal: ctrl.signal, cleanup };
+}
+
+async function invokeLambdaSlice(sliceBuf, lambdaUrl, parentSignal) {
+  if (parentSignal && parentSignal.aborted) throw makeCancelledError();
   const encoded = await global.PureAudioEngine.encodeAudioToMp3(sliceBuf, 128, false);
   let lastErr = null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (parentSignal && parentSignal.aborted) throw makeCancelledError();
     if (attempt > 0) {
       await sleepMs(1400 * attempt + Math.floor(Math.random() * 500));
+      if (parentSignal && parentSignal.aborted) throw makeCancelledError();
     }
+    const { signal, cleanup } = createSliceTimeoutSignal(parentSignal, 80000);
     try {
       const res = await global.fetch(lambdaUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'audio/mpeg' },
         body: encoded.blob,
+        signal,
       });
 
       if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
@@ -645,6 +684,7 @@ async function invokeLambdaSlice(sliceBuf, lambdaUrl) {
 
       const stemSamplesHeader = Number(res.headers && res.headers.get && res.headers.get('x-stem-samples')) || 0;
       const mp3Bytes = await res.arrayBuffer();
+      if (parentSignal && parentSignal.aborted) throw makeCancelledError();
       const dummyFile = new File([mp3Bytes], 'stems.mp3', { type: 'audio/mpeg' });
       let decodedDual = await global.PureAudioEngine.decodeMediaFile(dummyFile, () => {});
       if (decodedDual.sampleRate !== sliceBuf.sampleRate) {
@@ -653,13 +693,20 @@ async function invokeLambdaSlice(sliceBuf, lambdaUrl) {
 
       return alignDualStemsToSlice(sliceBuf, decodedDual, stemSamplesHeader);
     } catch (err) {
+      if (parentSignal && parentSignal.aborted) throw makeCancelledError();
+      if (err && err.isCancelled) throw err;
       lastErr = err;
       const msg = String((err && err.message) || '');
+      const isAbortTimeout = (err && err.name === 'AbortError') || /timed out|aborted/i.test(msg);
       const isTransientNetwork =
-        err instanceof TypeError || /failed to fetch|networkerror|load failed|busy/i.test(msg);
+        isAbortTimeout ||
+        err instanceof TypeError ||
+        /failed to fetch|networkerror|load failed|busy/i.test(msg);
       if (!isTransientNetwork || attempt === 2) {
         break;
       }
+    } finally {
+      cleanup();
     }
   }
 
@@ -671,74 +718,119 @@ async function invokeLambdaSlice(sliceBuf, lambdaUrl) {
 }
 
 async function separateViaAwsLambda(buffer, rawUrl, onProgress) {
-  const lambdaUrl = rawUrl.trim();
-  const STEP_SEC = 22;      // ~38s per slice on 2-vCPU Free Tier -> safely under 300s timeout
-  const OVERLAP_SEC = 1.0;  // Full 1.0s raised-cosine overlap between adjacent slices -> zero gaps!
-  const GUARD_SEC = 0.25;   // 0.25s sacrificial outer padding stripped after MP3 alignment
-  const CONCURRENCY = 6;    // Run up to 6 parallel containers simultaneously
-
-  const plan = planOverlappingSlices(buffer.length, buffer.sampleRate, STEP_SEC, OVERLAP_SEC, GUARD_SEC);
-  const numSlices = plan.length;
-  const slices = plan.map((p) => extractExactSubBuffer(buffer, p.rawStart, p.rawEnd));
-
-  if (onProgress) {
-    onProgress(6, `Sending ${numSlices > 1 ? `${numSlices} parallel parts` : 'audio'} to AI Studio...`);
+  if (activeLambdaJob && activeLambdaJob.buffer === buffer && !activeLambdaJob.controller.signal.aborted) {
+    if (onProgress) activeLambdaJob.listeners.add(onProgress);
+    return await activeLambdaJob.promise;
   }
 
-  const results = new Array(numSlices);
-  let completed = 0;
-  let activeCount = 0;
-  let nextIdx = 0;
-  let waveStartedAt = Date.now();
-  const overallStartedAt = Date.now();
+  abortActiveAiWorker();
 
-  const pulseTimer = setInterval(() => {
-    const totalSec = Math.max(1, Math.round((Date.now() - overallStartedAt) / 1000));
-    const waveSec = Math.max(0.5, (Date.now() - waveStartedAt) / 1000);
-    const doneShare = completed / numSlices;
-    const inflightShare = (activeCount / numSlices) * 0.85 * (1 - Math.exp(-waveSec / 18));
-    const pct = Math.min(94, Math.max(8, Math.round(8 + (doneShare + inflightShare) * 86)));
-    if (onProgress) {
-      onProgress(pct, `AI Studio separating Voice & Music (${totalSec}s • ${completed}/${numSlices} parts done)...`);
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const listeners = new Set();
+  if (onProgress) listeners.add(onProgress);
+
+  let pulseTimer = null;
+  const clearPulse = () => {
+    if (pulseTimer !== null) {
+      clearInterval(pulseTimer);
+      pulseTimer = null;
     }
-  }, 600);
+  };
+
+  const emit = (pct, label) => {
+    if (signal.aborted) return;
+    for (const fn of listeners) {
+      try {
+        fn(pct, label);
+      } catch (_) {}
+    }
+  };
+
+  const runPromise = (async () => {
+    const lambdaUrl = rawUrl.trim();
+    const STEP_SEC = 22;      // ~38s per slice on 2-vCPU Free Tier -> safely under 80s slice timeout
+    const OVERLAP_SEC = 1.0;  // Full 1.0s raised-cosine overlap between adjacent slices -> zero gaps!
+    const GUARD_SEC = 0.25;   // 0.25s sacrificial outer padding stripped after MP3 alignment
+    const CONCURRENCY = 4;    // 4 parallel slices avoids regional burst throttling
+
+    const plan = planOverlappingSlices(buffer.length, buffer.sampleRate, STEP_SEC, OVERLAP_SEC, GUARD_SEC);
+    const numSlices = plan.length;
+    const slices = plan.map((p) => extractExactSubBuffer(buffer, p.rawStart, p.rawEnd));
+
+    emit(6, `Sending ${numSlices > 1 ? `${numSlices} parallel parts` : 'audio'} to AI Studio...`);
+
+    const results = new Array(numSlices);
+    let completed = 0;
+    let activeCount = 0;
+    let nextIdx = 0;
+    let waveStartedAt = Date.now();
+    const overallStartedAt = Date.now();
+
+    pulseTimer = setInterval(() => {
+      if (signal.aborted) {
+        clearPulse();
+        return;
+      }
+      const totalSec = Math.max(1, Math.round((Date.now() - overallStartedAt) / 1000));
+      const waveSec = Math.max(0.5, (Date.now() - waveStartedAt) / 1000);
+      const doneShare = completed / numSlices;
+      const inflightShare = (activeCount / numSlices) * 0.85 * (1 - Math.exp(-waveSec / 18));
+      const pct = Math.min(94, Math.max(8, Math.round(8 + (doneShare + inflightShare) * 86)));
+      emit(pct, `AI Studio separating Voice & Music (${totalSec}s • ${completed}/${numSlices} parts done)...`);
+    }, 600);
+
+    try {
+      const workers = Array.from({ length: Math.min(CONCURRENCY, numSlices) }, async () => {
+        while (nextIdx < numSlices && !signal.aborted) {
+          const myIdx = nextIdx++;
+          activeCount++;
+          try {
+            results[myIdx] = await invokeLambdaSlice(slices[myIdx], lambdaUrl, signal);
+            completed++;
+            waveStartedAt = Date.now();
+          } finally {
+            activeCount--;
+          }
+        }
+      });
+      await Promise.all(workers);
+    } finally {
+      clearPulse();
+    }
+
+    if (signal.aborted) throw makeCancelledError();
+
+    emit(96, 'Blending separated Voice & Music seamlessly...');
+    const outChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
+    const { vocalBuffer, musicBuffer } = stitchOverlappingStemSlices(
+      results,
+      plan,
+      buffer.length,
+      buffer.sampleRate,
+      outChannels
+    );
+
+    emit(100, 'AI Studio separation complete!');
+    return {
+      vocalBuffer,
+      musicBuffer,
+      isAiSeparated: true,
+      isTrueStereoMix: vocalBuffer.numberOfChannels >= 2,
+    };
+  })();
+
+  const jobRecord = { buffer, controller, listeners, clearPulse, promise: runPromise };
+  activeLambdaJob = jobRecord;
 
   try {
-    const workers = Array.from({ length: Math.min(CONCURRENCY, numSlices) }, async () => {
-      while (nextIdx < numSlices) {
-        const myIdx = nextIdx++;
-        activeCount++;
-        try {
-          results[myIdx] = await invokeLambdaSlice(slices[myIdx], lambdaUrl);
-          completed++;
-          waveStartedAt = Date.now();
-        } finally {
-          activeCount--;
-        }
-      }
-    });
-    await Promise.all(workers);
+    return await runPromise;
   } finally {
-    clearInterval(pulseTimer);
+    clearPulse();
+    if (activeLambdaJob === jobRecord) {
+      activeLambdaJob = null;
+    }
   }
-
-  if (onProgress) onProgress(96, 'Blending separated Voice & Music seamlessly...');
-  const outChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
-  const { vocalBuffer, musicBuffer } = stitchOverlappingStemSlices(
-    results,
-    plan,
-    buffer.length,
-    buffer.sampleRate,
-    outChannels
-  );
-
-  if (onProgress) onProgress(100, 'AI Studio separation complete!');
-  return {
-    vocalBuffer,
-    musicBuffer,
-    isAiSeparated: true,
-    isTrueStereoMix: vocalBuffer.numberOfChannels >= 2,
-  };
 }
 
 export async function separateStemsSmart(buffer, onProgress = null) {
@@ -749,10 +841,20 @@ export async function separateStemsSmart(buffer, onProgress = null) {
     });
   }
 
-  // Enforce 10 min/day Free & 50 min/day Pro quota before running AI separation
+  const awsLambdaUrl = String(aiCfg.awsLambdaUrl || '').trim();
+  if (
+    awsLambdaUrl &&
+    activeLambdaJob &&
+    activeLambdaJob.buffer === buffer &&
+    !activeLambdaJob.controller.signal.aborted
+  ) {
+    if (onProgress) activeLambdaJob.listeners.add(onProgress);
+    return await activeLambdaJob.promise;
+  }
+
+  // Enforce 10 min/day Free & 50 min/day Pro quota before starting a new AI separation run
   await authorizeAiQuota(buffer.duration);
 
-  const awsLambdaUrl = String(aiCfg.awsLambdaUrl || '').trim();
   if (awsLambdaUrl && typeof global.fetch === 'function') {
     return await separateViaAwsLambda(buffer, awsLambdaUrl, onProgress);
   }
