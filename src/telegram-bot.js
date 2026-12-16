@@ -652,3 +652,250 @@ export async function handleTelegramWebhook({
   );
   return jsonResponse(200, { ok: true });
 }
+
+// --- Native Telegram Mini App Download Staging & Direct Chat Delivery ---
+const stagedDownloads = new Map();
+const MAX_STAGE_BYTES = 45 * 1024 * 1024;
+const STAGE_TTL_MS = 300000; // 5 minutes
+
+export function resetTelegramDownloadsForTests() {
+  stagedDownloads.clear();
+}
+
+function pruneStagedDownloads() {
+  const now = Date.now();
+  let totalBytes = 0;
+  for (const [k, v] of stagedDownloads.entries()) {
+    if (!v || v.expiresAt <= now) {
+      stagedDownloads.delete(k);
+    } else {
+      totalBytes += v.bytes.byteLength;
+    }
+  }
+  while (stagedDownloads.size > 20 || totalBytes > 55 * 1024 * 1024) {
+    const oldestKey = stagedDownloads.keys().next().value;
+    if (!oldestKey) break;
+    const oldEntry = stagedDownloads.get(oldestKey);
+    if (oldEntry) totalBytes -= oldEntry.bytes.byteLength;
+    stagedDownloads.delete(oldestKey);
+  }
+}
+
+function sanitizeDownloadFilename(rawName) {
+  const cleaned = String(rawName || 'audio_slice_lab.mp3')
+    .replace(/[\r\n\0\/\\<>:"|?*]+/g, '_')
+    .replace(/\s+/g, '_')
+    .trim();
+  const isZip = /\.zip$/i.test(cleaned);
+  const ext = isZip ? '.zip' : '.mp3';
+  const stem = cleaned.replace(/\.(mp3|zip)$/i, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'audio_slice_lab';
+  return { safeFilename: `${stem}${ext}`, isZip };
+}
+
+export async function verifyTelegramWebAppInitData(rawInitData, botToken, timingSafeEqualStr) {
+  if (!rawInitData || !botToken) return null;
+  try {
+    const params = new URLSearchParams(String(rawInitData));
+    const hash = String(params.get('hash') || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+
+    const pairs = [];
+    for (const [k, v] of params.entries()) {
+      if (k === 'hash') continue;
+      pairs.push([k, v]);
+    }
+    pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const dataCheckString = pairs.map(([k, v]) => `${k}=${v}`).join('\n');
+
+    const enc = new TextEncoder();
+    const webAppKey = await crypto.subtle.importKey(
+      'raw',
+      enc.encode('WebAppData'),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const secretKeyBuf = await crypto.subtle.sign('HMAC', webAppKey, enc.encode(botToken));
+    const dataKey = await crypto.subtle.importKey(
+      'raw',
+      secretKeyBuf,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sigBuf = await crypto.subtle.sign('HMAC', dataKey, enc.encode(dataCheckString));
+    const expectedHex = Array.from(new Uint8Array(sigBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+
+    if (!timingSafeEqualStr(hash, expectedHex)) return null;
+
+    const authDate = Number(params.get('auth_date') || 0);
+    if (authDate > 0) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (authDate < nowSec - 7 * 86400 || authDate > nowSec + 600) {
+        return null;
+      }
+    }
+
+    const userRaw = params.get('user');
+    if (!userRaw) return null;
+    const user = JSON.parse(userRaw);
+    if (!user || (typeof user.id !== 'number' && typeof user.id !== 'string')) return null;
+    return user;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function handleTelegramStageDownload({
+  request,
+  url,
+  env,
+  siteUrl,
+  cleanSecret,
+  timingSafeEqualStr,
+  jsonResponse,
+  fetcher = globalThis.fetch,
+}) {
+  const contentLen = Number(request.headers.get('Content-Length') || 0);
+  if (contentLen > MAX_STAGE_BYTES) {
+    return jsonResponse(413, { ok: false, error: 'Audio file exceeds 45 MB Telegram staging limit.' });
+  }
+
+  let ab;
+  try {
+    ab = await request.arrayBuffer();
+  } catch (_) {
+    return jsonResponse(400, { ok: false, error: 'Invalid binary audio payload.' });
+  }
+
+  if (!ab || ab.byteLength === 0) {
+    return jsonResponse(400, { ok: false, error: 'Empty download payload.' });
+  }
+  if (ab.byteLength > MAX_STAGE_BYTES) {
+    return jsonResponse(413, { ok: false, error: 'Audio file exceeds 45 MB Telegram staging limit.' });
+  }
+
+  const { safeFilename, isZip } = sanitizeDownloadFilename(url.searchParams.get('filename'));
+  const contentType = isZip ? 'application/zip' : 'audio/mpeg';
+  const bytes = new Uint8Array(ab);
+  const token = crypto.randomUUID().replace(/-/g, '');
+
+  pruneStagedDownloads();
+  stagedDownloads.set(token, {
+    bytes,
+    contentType,
+    safeFilename,
+    expiresAt: Date.now() + STAGE_TTL_MS,
+  });
+
+  try {
+    const cache = typeof caches !== 'undefined' && caches && caches.default;
+    if (cache) {
+      const cacheKey = new Request(`https://quota-cache.audioslicelab.internal/tg-dl/${token}`);
+      await cache.put(
+        cacheKey,
+        new Response(bytes, {
+          headers: {
+            'Content-Type': contentType,
+            'X-Safe-Filename': safeFilename,
+            'Cache-Control': 'public, max-age=300',
+          },
+        })
+      );
+    }
+  } catch (_) {}
+
+  const cleanSite = String(siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '');
+  const downloadUrl = `${cleanSite}/api/telegram/download/${token}/${encodeURIComponent(safeFilename)}`;
+
+  let sentToChat = false;
+  const botToken = cleanSecret(env.TELEGRAM_BOT_TOKEN);
+  const rawInitData = String(request.headers.get('X-Telegram-Init-Data') || '').trim();
+  if (botToken && rawInitData) {
+    const tgUser = await verifyTelegramWebAppInitData(rawInitData, botToken, timingSafeEqualStr);
+    if (tgUser && tgUser.id) {
+      try {
+        const form = new FormData();
+        form.append('chat_id', String(tgUser.id));
+        const fileBlob = new Blob([bytes], { type: contentType });
+        if (isZip) {
+          form.append('document', fileBlob, safeFilename);
+        } else {
+          form.append('audio', fileBlob, safeFilename);
+          const cleanTitle =
+            safeFilename
+              .replace(/\.mp3$/i, '')
+              .replace(/[_-]+/g, ' ')
+              .trim()
+              .slice(0, 64) || 'Audio Slice Lab';
+          form.append('title', cleanTitle);
+          form.append('performer', 'Audio Slice Lab');
+        }
+        form.append('caption', '✨ Ready from Audio Slice Lab (@AudioSliceLabBot)');
+        const sendRes = await fetcher(
+          `https://api.telegram.org/bot${botToken}/${isZip ? 'sendDocument' : 'sendAudio'}`,
+          {
+            method: 'POST',
+            body: form,
+          }
+        );
+        const sendData = await sendRes.json().catch(() => null);
+        sentToChat = Boolean(sendRes.ok && sendData && sendData.ok);
+      } catch (_) {
+        sentToChat = false;
+      }
+    }
+  }
+
+  return jsonResponse(200, {
+    ok: true,
+    download_url: downloadUrl,
+    filename: safeFilename,
+    sent_to_chat: sentToChat,
+  });
+}
+
+export async function handleTelegramServeDownload({ path, method = 'GET', jsonResponse }) {
+  const m = /^\/api\/telegram\/download\/([a-f0-9]{32})(?:\/([^/]+))?$/i.exec(path);
+  if (!m) {
+    return jsonResponse(404, { error: 'Download link is invalid or expired.' });
+  }
+  const token = m[1].toLowerCase();
+
+  pruneStagedDownloads();
+  let entry = stagedDownloads.get(token);
+
+  if (!entry) {
+    try {
+      const cache = typeof caches !== 'undefined' && caches && caches.default;
+      if (cache) {
+        const hit = await cache.match(new Request(`https://quota-cache.audioslicelab.internal/tg-dl/${token}`));
+        if (hit) {
+          const buf = await hit.arrayBuffer();
+          entry = {
+            bytes: new Uint8Array(buf),
+            contentType: hit.headers.get('Content-Type') || 'audio/mpeg',
+            safeFilename: hit.headers.get('X-Safe-Filename') || 'audio_slice_lab.mp3',
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!entry) {
+    return jsonResponse(404, { error: 'Download link has expired. Please tap Download again.' });
+  }
+
+  const headers = {
+    'Content-Type': entry.contentType,
+    'Content-Length': String(entry.bytes.byteLength),
+    'Content-Disposition': `attachment; filename="${entry.safeFilename}"`,
+    'Cache-Control': 'private, max-age=300',
+    'X-Content-Type-Options': 'nosniff',
+  };
+
+  return new Response(method === 'HEAD' ? null : entry.bytes, {
+    status: 200,
+    headers,
+  });
+}

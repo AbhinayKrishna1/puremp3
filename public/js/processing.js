@@ -65,10 +65,21 @@ export function hideError() {
 }
 
 export function setProgress(pct, label) {
-  $('progress-panel').classList.remove('hidden');
+  const panel = $('progress-panel');
+  const wasHidden = panel.classList.contains('hidden');
+  panel.classList.remove('hidden');
   $('progress-pct-text').textContent = `${Math.round(pct)}%`;
   $('progress-fill-bar').style.width = `${Math.min(100, Math.max(2, pct))}%`;
   if (label) $('progress-status-text').textContent = label;
+  if (wasHidden && typeof panel.getBoundingClientRect === 'function' && typeof panel.scrollIntoView === 'function') {
+    const rect = panel.getBoundingClientRect();
+    const vh = global.innerHeight || 800;
+    if (rect.top < 60 || rect.bottom > vh) {
+      requestAnimationFrame(() => {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  }
 }
 
 export function cleanBaseName(filename) {
@@ -145,7 +156,9 @@ export async function runProcessingPipeline() {
 
   const startTimePerf = performance.now();
   const btn = $('convert-action-btn');
+  const livePrevBtn = $('play-live-stems-btn');
   btn.disabled = true;
+  if (livePrevBtn) livePrevBtn.disabled = true;
 
   try {
     if (state.files.length > 1 && !(await requireProAccess())) return;
@@ -400,16 +413,19 @@ export async function runProcessingPipeline() {
     trackConversionStat(state.activeTool.id);
   } catch (err) {
     $('progress-panel').classList.add('hidden');
-    showError(err.message || 'An error occurred while processing audio.');
+    if (!(err && err.isCancelled)) {
+      showError(err.message || 'An error occurred while processing audio.');
+    }
   } finally {
     btn.disabled = false;
+    if (livePrevBtn) livePrevBtn.disabled = false;
   }
 }
 
 const NEXT_TOOL_SUGGESTIONS = {
   karaoke: ['voiceover', 'bass', 'medley'],
   vocals: ['voiceover', 'booster', 'cutter'],
-  cutter: ['medley', 'bass', 'looper'],
+  cutter: ['karaoke', 'vocals', 'bass', 'medley'],
   medley: ['bass', 'booster', 'compress'],
   bass: ['medley', 'cutter', 'speed'],
   voiceover: ['bass', 'cutter', 'compress'],
@@ -465,7 +481,22 @@ export function presentFinalResult({
     );
     const shareUrl = `${siteUrl}${(state.activeTool && state.activeTool.slug) || '/'}`;
     const shareLabel = (state.activeTool && state.activeTool.shortName) || 'Audio Slice Lab';
-    const waText = encodeURIComponent(`Try "${shareLabel}" free online on Audio Slice Lab: ${shareUrl}`);
+    let isTgMiniApp = false;
+    try {
+      isTgMiniApp =
+        (global.location && new URLSearchParams(global.location.search).get('tg') === '1') ||
+        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1');
+    } catch (_) {}
+
+    const shareBtnHtml = isTgMiniApp
+      ? `<a href="https://t.me/share/url?url=${encodeURIComponent(
+          'https://t.me/AudioSliceLabBot'
+        )}&text=${encodeURIComponent(
+          `Try "${shareLabel}" right inside Telegram with @AudioSliceLabBot!`
+        )}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Share Bot on Telegram ↗</a>`
+      : `<a href="https://api.whatsapp.com/send?text=${encodeURIComponent(
+          `Try "${shareLabel}" free online on Audio Slice Lab: ${shareUrl}`
+        )}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Share Tool on WhatsApp ↗</a>`;
 
     const pillsHtml = nextTools.length
       ? `<div class="result-chain-pills">
@@ -483,7 +514,7 @@ export function presentFinalResult({
 
     chainBar.innerHTML = `
       ${pillsHtml}
-      <a href="https://api.whatsapp.com/send?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Share Tool on WhatsApp ↗</a>
+      ${shareBtnHtml}
     `;
     chainBar.classList.remove('hidden');
   }
@@ -507,7 +538,7 @@ export function presentFinalResult({
     sepBox.querySelectorAll('[data-sep-idx]').forEach((b) =>
       b.addEventListener('click', () => {
         const item = separateItems[Number(b.getAttribute('data-sep-idx'))];
-        if (item) triggerBlobDownload(item.blob, item.filename);
+        if (item) triggerBlobDownload(item.blob, item.filename, b);
       })
     );
   } else {

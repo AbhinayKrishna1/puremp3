@@ -764,3 +764,101 @@ test('Telegram bot /api/telegram/setup registers webhook & commands and /api/tel
     'https://audioslicelab.com/whatsapp-opus-to-mp3?tg=1'
   );
 });
+
+test('Telegram Mini App /api/telegram/stage-download stages HTTPS attachment and sends MP3 to verified user chat', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const botToken = '9110813114:AAFakeDownloadBotTokenForTest123';
+  const env = makeEnv(defaultPro, {
+    TELEGRAM_BOT_TOKEN: botToken,
+    ASSETS: {
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            brand: { siteUrl: 'https://audioslicelab.com' },
+            monetization: { pro: defaultPro },
+          }),
+          { status: 200 }
+        ),
+    },
+  });
+
+  const sentForms = [];
+  globalThis.fetch = async (url, opts) => {
+    const method = String(url).split('/').pop();
+    sentForms.push({ method, body: opts.body });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 55 } }), { status: 200 });
+  };
+
+  // Sign Telegram WebApp initData using official HMAC-SHA256("WebAppData", botToken)
+  const nowSec = Math.floor(Date.now() / 1000);
+  const userJson = JSON.stringify({ id: 778899, first_name: 'Abhinay' });
+  const rawParams = new URLSearchParams({
+    auth_date: String(nowSec),
+    query_id: 'AAHdF6IQAAAAAN0XohDhrOrc',
+    user: userJson,
+  });
+  const pairs = Array.from(rawParams.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const dataCheckString = pairs.map(([k, v]) => `${k}=${v}`).join('\n');
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  const validHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
+  rawParams.set('hash', validHash);
+
+  const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb, 0x90, 0x64]);
+
+  // 1. Valid signed initData stages file AND sends MP3 directly to user's bot chat
+  const stageRes = await worker.fetch(
+    new Request('https://audioslicelab.com/api/telegram/stage-download?filename=song_karaoke_192kbps.mp3', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://audioslicelab.com',
+        'Content-Type': 'audio/mpeg',
+        'X-Telegram-Init-Data': rawParams.toString(),
+      },
+      body: mp3Bytes,
+    }),
+    env
+  );
+  assert.equal(stageRes.status, 200);
+  const stageData = await stageRes.json();
+  assert.equal(stageData.ok, true);
+  assert.equal(stageData.sent_to_chat, true);
+  assert.equal(sentForms.length, 1);
+  assert.equal(sentForms[0].method, 'sendAudio');
+  assert.equal(sentForms[0].body.get('chat_id'), '778899');
+  assert.match(stageData.download_url, /^https:\/\/audioslicelab\.com\/api\/telegram\/download\/[a-f0-9]{32}\/song_karaoke_192kbps\.mp3$/);
+
+  // 2. HEAD + GET serve exact binary attachment for Telegram.WebApp.downloadFile()
+  const headRes = await worker.fetch(new Request(stageData.download_url, { method: 'HEAD' }), env);
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('Content-Disposition'), 'attachment; filename="song_karaoke_192kbps.mp3"');
+
+  const dlRes = await worker.fetch(new Request(stageData.download_url), env);
+  assert.equal(dlRes.status, 200);
+  assert.equal(dlRes.headers.get('Content-Type'), 'audio/mpeg');
+  const downloaded = new Uint8Array(await dlRes.arrayBuffer());
+  assert.deepEqual(Array.from(downloaded), Array.from(mp3Bytes));
+
+  // 3. Forged initData never calls sendAudio, but still stages HTTPS download link
+  sentForms.length = 0;
+  const forgedParams = new URLSearchParams(rawParams);
+  forgedParams.set('hash', '0'.repeat(64));
+  const stageRes2 = await worker.fetch(
+    new Request('https://audioslicelab.com/api/telegram/stage-download?filename=clip.mp3', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://audioslicelab.com',
+        'X-Telegram-Init-Data': forgedParams.toString(),
+      },
+      body: mp3Bytes,
+    }),
+    env
+  );
+  const stageData2 = await stageRes2.json();
+  assert.equal(stageData2.ok, true);
+  assert.equal(stageData2.sent_to_chat, false);
+  assert.equal(sentForms.length, 0);
+});

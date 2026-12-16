@@ -22,6 +22,7 @@ let pointerInitialized = false;
 let rafPending = false;
 let lastClientX = 0;
 let lastClientY = 0;
+let scrollingUntilMs = 0;
 
 function rootRemPx() {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -29,14 +30,20 @@ function rootRemPx() {
 
 function updateProximityCoordinates() {
   rafPending = false;
+  if (performance.now() < scrollingUntilMs) return;
+
   const rem = rootRemPx();
   const targets = document.querySelectorAll(LUMINOUS_SELECTOR);
-  const proximityMargin = 140; // Illuminate nearby card borders smoothly as cursor approaches
+  const proximityMargin = 140;
+
+  // Phase 1: Batch ALL DOM geometry reads first (prevents forced synchronous layout thrashing!)
+  const toActivate = [];
+  const toClear = [];
 
   for (let i = 0; i < targets.length; i++) {
     const el = targets[i];
-    if (el.offsetParent === null) continue;
     const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
 
     if (
       lastClientX < rect.left - proximityMargin ||
@@ -45,14 +52,24 @@ function updateProximityCoordinates() {
       lastClientY > rect.bottom + proximityMargin
     ) {
       if (el.dataset.near === '1') {
-        el.dataset.near = '0';
-        el.style.setProperty('--ring-alpha', '0');
+        toClear.push(el);
       }
       continue;
     }
 
     const rxRem = ((lastClientX - rect.left) / rem).toFixed(3);
     const ryRem = ((lastClientY - rect.top) / rem).toFixed(3);
+    toActivate.push({ el, rxRem, ryRem });
+  }
+
+  // Phase 2: Batch ALL style mutations together in one clean pass
+  for (let i = 0; i < toClear.length; i++) {
+    const el = toClear[i];
+    el.dataset.near = '0';
+    el.style.setProperty('--ring-alpha', '0');
+  }
+  for (let i = 0; i < toActivate.length; i++) {
+    const { el, rxRem, ryRem } = toActivate[i];
     el.style.setProperty('--rx', `${rxRem}rem`);
     el.style.setProperty('--ry', `${ryRem}rem`);
     el.style.setProperty('--ring-alpha', '1');
@@ -133,10 +150,17 @@ export function refreshSlidingPills() {
 export function initSiteHoverSystem() {
   if (!pointerInitialized) {
     pointerInitialized = true;
+    window.addEventListener(
+      'scroll',
+      () => {
+        scrollingUntilMs = performance.now() + 140;
+      },
+      { passive: true }
+    );
     document.addEventListener(
       'pointermove',
       (ev) => {
-        if (ev.pointerType === 'touch') return;
+        if (ev.pointerType === 'touch' || performance.now() < scrollingUntilMs) return;
         lastClientX = ev.clientX;
         lastClientY = ev.clientY;
         if (!rafPending) {

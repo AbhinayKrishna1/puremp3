@@ -5,6 +5,7 @@ import { requireProAccess } from './backend.js';
 import { navigateHome, openTool, openGuide, openGuidesHub, openLegalPage, renderToolSpecificControls, isSpaPlainClick } from './navigation.js';
 import { handleSelectedFiles, drawWaveform, renderTrimModeUI, renderClipsList, handleMedleyFiles, renderMedleyList } from './media.js';
 import { updateInspectorSummary, runProcessingPipeline } from './processing.js';
+import { abortActiveAiWorker } from './ai-vocal-client.js';
 import { openProModal, handleProActivation, handleProPassRecovery, syncCopyKeyButton } from './dialogs.js';
 
 export function bindEvents() {
@@ -67,10 +68,15 @@ export function bindEvents() {
     }
   });
 
-  // Interactive click/drag range selection directly on the waveform canvas
+  // Interactive click/drag range selection directly on the waveform canvas (never blocks vertical touch scroll)
   const wfCanvas = $('waveform-canvas');
   if (wfCanvas) {
     let dragStartRatio = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragCaptured = false;
+    let dragCancelledForScroll = false;
+
     const ratioFromEvent = (ev) => {
       const rect = wfCanvas.getBoundingClientRect();
       if (!rect.width) return 0;
@@ -80,11 +86,35 @@ export function bindEvents() {
     wfCanvas.addEventListener('pointerdown', (ev) => {
       if (!state.decodedBuffer) return;
       dragStartRatio = ratioFromEvent(ev);
-      if (wfCanvas.setPointerCapture) wfCanvas.setPointerCapture(ev.pointerId);
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragCaptured = false;
+      dragCancelledForScroll = false;
+      if (ev.pointerType === 'mouse' && wfCanvas.setPointerCapture) {
+        try {
+          wfCanvas.setPointerCapture(ev.pointerId);
+          dragCaptured = true;
+        } catch (_) {}
+      }
     });
 
     wfCanvas.addEventListener('pointermove', (ev) => {
-      if (dragStartRatio === null || !state.decodedBuffer) return;
+      if (dragStartRatio === null || dragCancelledForScroll || !state.decodedBuffer) return;
+      const dx = Math.abs(ev.clientX - dragStartX);
+      const dy = Math.abs(ev.clientY - dragStartY);
+      if (!dragCaptured) {
+        if (dy > dx && dy > 6) {
+          dragCancelledForScroll = true;
+          dragStartRatio = null;
+          return;
+        }
+        if (dx > 6 && wfCanvas.setPointerCapture) {
+          try {
+            wfCanvas.setPointerCapture(ev.pointerId);
+            dragCaptured = true;
+          } catch (_) {}
+        }
+      }
       const curRatio = ratioFromEvent(ev);
       if (Math.abs(curRatio - dragStartRatio) > 0.02) {
         const dur = state.decodedBuffer.duration;
@@ -106,10 +136,16 @@ export function bindEvents() {
     });
 
     const finishWaveDrag = (ev) => {
-      if (dragStartRatio === null || !state.decodedBuffer) return;
+      if (dragStartRatio === null || dragCancelledForScroll || !state.decodedBuffer) {
+        dragStartRatio = null;
+        dragCancelledForScroll = false;
+        dragCaptured = false;
+        return;
+      }
       const endRatio = ratioFromEvent(ev);
       const moved = Math.abs(endRatio - dragStartRatio) > 0.02;
       dragStartRatio = null;
+      dragCaptured = false;
       if (moved) {
         renderClipsList();
         updateInspectorSummary();
@@ -118,6 +154,8 @@ export function bindEvents() {
     wfCanvas.addEventListener('pointerup', finishWaveDrag);
     wfCanvas.addEventListener('pointercancel', () => {
       dragStartRatio = null;
+      dragCancelledForScroll = false;
+      dragCaptured = false;
     });
   }
 
@@ -203,6 +241,7 @@ export function bindEvents() {
     }
   });
   $('reset-workspace-btn').addEventListener('click', () => {
+    abortActiveAiWorker();
     global.PureAudioEngine.stopPreview();
     state.isPlayingFull = false;
     const pfBtn = $('preview-full-btn');
@@ -210,6 +249,7 @@ export function bindEvents() {
     if (resultPlayer && !resultPlayer.paused) resultPlayer.pause();
     if (resultPlayer) resultPlayer.removeAttribute('src');
     revokeOldUrls();
+    $('progress-panel').classList.add('hidden');
     $('result-panel').classList.add('hidden');
     $('separate-downloads-list').classList.add('hidden');
     if ($('result-chain-bar')) $('result-chain-bar').classList.add('hidden');
@@ -223,6 +263,8 @@ export function bindEvents() {
     state.mainDownloadFilename = '';
     state.lastOutputBuffer = null;
     state.lastOutputBlob = null;
+    seedClipsForDuration(120);
+    renderClipsList();
     if (state.activeTool && state.activeTool.id === 'medley') {
       state.medleySongs = [];
       renderMedleyList();
@@ -231,7 +273,7 @@ export function bindEvents() {
     $('dropzone').classList.remove('hidden');
     renderToolSpecificControls();
     updateInspectorSummary();
-    global.scrollTo({ top: 0, behavior: 'smooth' });
+    global.scrollTo(0, 0);
   });
 
   const chainBar = $('result-chain-bar');
@@ -262,7 +304,7 @@ export function bindEvents() {
         ) {
           return;
         }
-        openTool('medley');
+        openTool('medley', true, true);
         state.medleySongs.push({
           id: state.nextMedleyId++,
           file: chainedFile,
@@ -282,7 +324,7 @@ export function bindEvents() {
         state.files = [];
         state.decodedBuffer = null;
         state.cachedStems = null;
-        openTool('voiceover');
+        openTool('voiceover', true, true);
         $('loaded-file-panel').classList.add('hidden');
         $('dropzone').classList.remove('hidden');
         renderToolSpecificControls();
@@ -293,7 +335,7 @@ export function bindEvents() {
       state.files = [chainedFile];
       state.decodedBuffer = outBuf;
       state.cachedStems = null;
-      openTool(targetToolId);
+      openTool(targetToolId, true, true);
 
       const durStr = global.PureAudioEngine.formatDuration(outBuf.duration);
       const sizeStr = global.PureAudioEngine.formatBytes(chainedFile.size);
