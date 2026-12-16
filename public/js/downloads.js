@@ -41,7 +41,7 @@ function loadAdsgramSdk() {
       if (!val) adsgramScriptPromise = null;
       resolve(val);
     };
-    const timer = setTimeout(() => finish(null), 2000);
+    const timer = setTimeout(() => finish(null), 4500);
     const script = document.createElement('script');
     script.src = 'https://sad.adsgram.ai/js/sad.min.js';
     script.async = true;

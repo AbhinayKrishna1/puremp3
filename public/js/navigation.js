@@ -29,6 +29,19 @@ function setDocumentView(viewName) {
   document.body.dataset.view = viewName;
 }
 
+function pushSpaRoute(stateObj, targetPath) {
+  if (!global.history || !global.history.pushState) return;
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1') {
+      const savedHash = sessionStorage.getItem('asl_tg_hash') || '';
+      const sep = targetPath.includes('?') ? '&' : '?';
+      global.history.pushState(stateObj, '', `${targetPath}${sep}tg=1${savedHash}`);
+      return;
+    }
+  } catch (_) {}
+  global.history.pushState(stateObj, '', targetPath);
+}
+
 export function renderNavigation() {
   const homeActive = state.view === 'home';
   const guidesActive = state.view === 'page' && state.activePage && state.activePage.kind === 'guide';
@@ -598,8 +611,8 @@ export function navigateHome(pushUrl = true) {
     canonicalPath: '/',
     jsonLd: buildHomeJsonLd(brand),
   });
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({}, '', '/');
+  if (pushUrl) {
+    pushSpaRoute({}, '/');
   }
   renderNavigation();
   renderHomeDirectory();
@@ -684,8 +697,8 @@ export function openTool(toolId, pushUrl = true) {
   updateInspectorSummary();
   renderNavigation();
 
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({ toolId: tool.id }, '', tool.slug);
+  if (pushUrl) {
+    pushSpaRoute({ toolId: tool.id }, tool.slug);
   }
   requestAnimationFrame(() => drawWaveform());
   global.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1813,8 +1826,8 @@ function activateStandalonePageView({ id, kind, breadcrumbCat, title, subtitle, 
   });
 
   renderNavigation();
-  if (pushUrl && global.history && global.history.pushState) {
-    global.history.pushState({ pageId: id, kind }, '', slug);
+  if (pushUrl) {
+    pushSpaRoute({ pageId: id, kind }, slug);
   }
   global.scrollTo({ top: 0, behavior: 'smooth' });
 }
