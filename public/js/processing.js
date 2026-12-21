@@ -1,5 +1,5 @@
 import { global, state, $ } from './state.js';
-import { revokeOldUrls, makeDownloadUrl, triggerBlobDownload } from './downloads.js';
+import { revokeOldUrls, makeDownloadUrl, triggerBlobDownload, maybeShowTelegramAd, isTelegramMiniAppSession } from './downloads.js';
 import { trackConversionStat, requireProAccess } from './backend.js';
 import { separateStemsSmart, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
 
@@ -161,7 +161,6 @@ export async function runProcessingPipeline() {
   if (livePrevBtn) livePrevBtn.disabled = true;
 
   try {
-    if (state.files.length > 1 && !(await requireProAccess())) return;
     if (state.activeTool.id === 'medley') {
       if (state.medleySongs.length < 2) {
         const mfInput = $('medley-file-input');
@@ -177,6 +176,7 @@ export async function runProcessingPipeline() {
       ) {
         return;
       }
+      const tgMedleyAdPromise = maybeShowTelegramAd();
       setProgress(12, 'Slicing & matching loudness across medley songs...');
       const slices = state.medleySongs.map((s, idx) => {
         const st = Math.max(0, Math.min(s.buffer.duration, global.PureAudioEngine.parseTimestamp(s.start, 0)));
@@ -197,6 +197,7 @@ export async function runProcessingPipeline() {
       const encoded = await global.PureAudioEngine.encodeAudioToMp3(merged, state.bitrate, false, (p) =>
         setProgress(40 + p * 0.6, `Encoding Medley MP3 (${p}%)...`)
       );
+      await tgMedleyAdPromise;
 
       presentFinalResult({
         blob: encoded.blob,
@@ -228,6 +229,11 @@ export async function runProcessingPipeline() {
     if (!state.files.length || !state.decodedBuffer) {
       throw new Error('Please select or drop an audio/video file first.');
     }
+
+    if (state.files.length > 1 && !(await requireProAccess())) return;
+
+    // Trigger pre-warmed Adsgram interstitial synchronously on tap inside Telegram while processing runs underneath!
+    const tgConvertAdPromise = maybeShowTelegramAd();
 
     if (state.files.length > 1) {
       const namedOutputs = [];
@@ -325,6 +331,7 @@ export async function runProcessingPipeline() {
         }
 
         const zipBlob = await global.PureAudioEngine.createZipArchive(separateFiles);
+        await tgConvertAdPromise;
         presentFinalResult({
           blob: zipBlob,
           filename: `${baseName}_${separateFiles.length}_clips.zip`,
@@ -358,6 +365,7 @@ export async function runProcessingPipeline() {
       );
 
       const suffix = validClips.length > 1 ? `merged_${validClips.length}parts` : 'clip';
+      await tgConvertAdPromise;
       presentFinalResult({
         blob: enc.blob,
         filename: `${baseName}_${suffix}_${kbps}kbps.${enc.ext}`,
@@ -400,6 +408,7 @@ export async function runProcessingPipeline() {
       }
     }
 
+    await tgConvertAdPromise;
     presentFinalResult({
       blob: enc.blob,
       filename: `${baseName}_${kbps}kbps.${enc.ext}`,
@@ -481,12 +490,7 @@ export function presentFinalResult({
     );
     const shareUrl = `${siteUrl}${(state.activeTool && state.activeTool.slug) || '/'}`;
     const shareLabel = (state.activeTool && state.activeTool.shortName) || 'Audio Slice Lab';
-    let isTgMiniApp = false;
-    try {
-      isTgMiniApp =
-        (global.location && new URLSearchParams(global.location.search).get('tg') === '1') ||
-        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1');
-    } catch (_) {}
+    const isTgMiniApp = isTelegramMiniAppSession();
 
     const shareBtnHtml = isTgMiniApp
       ? `<a href="https://t.me/share/url?url=${encodeURIComponent(

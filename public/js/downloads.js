@@ -1,8 +1,12 @@
 import { global, state } from './state.js';
 
+let tgWebAppScriptPromise = null;
 let adsgramScriptPromise = null;
+let cachedAdsgramController = null;
+let cachedAdsgramBlockId = '';
 let lastTgAdShownMs = 0;
-const TG_AD_COOLDOWN_MS = 120000;
+const TG_AD_COOLDOWN_MS = 90000;
+const TG_AD_RETRY_GUARD_MS = 8000;
 
 export function revokeOldUrls() {
   state.objectUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -15,12 +19,18 @@ export function makeDownloadUrl(blob) {
   return u;
 }
 
-function isTelegramMiniAppSession() {
+export function isTelegramMiniAppSession() {
   try {
     if (global.location && new URLSearchParams(global.location.search).get('tg') === '1') {
       return true;
     }
+    if (global.location && global.location.hash && global.location.hash.includes('tgWebAppData')) {
+      return true;
+    }
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('asl_tg_miniapp') === '1') {
+      return true;
+    }
+    if (global.TelegramWebviewProxy) {
       return true;
     }
     if (global.Telegram && global.Telegram.WebApp && global.Telegram.WebApp.initData) {
@@ -48,35 +58,133 @@ function getTelegramInitData() {
   return '';
 }
 
+export function ensureTelegramSdkLoaded() {
+  if (!isTelegramMiniAppSession()) return Promise.resolve(null);
+  const activateWa = () => {
+    const wa = global.Telegram && global.Telegram.WebApp;
+    if (!wa) return null;
+    try {
+      if (typeof wa.ready === 'function') wa.ready();
+      if (typeof wa.expand === 'function') wa.expand();
+    } catch (_) {}
+    return wa;
+  };
+
+  if (global.Telegram && global.Telegram.WebApp) {
+    return Promise.resolve(activateWa());
+  }
+  if (tgWebAppScriptPromise) return tgWebAppScriptPromise;
+  if (typeof document === 'undefined') return Promise.resolve(null);
+
+  tgWebAppScriptPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (!val) tgWebAppScriptPromise = null;
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(activateWa()), 8000);
+    const existing = document.querySelector('script[data-tg-webapp]');
+    if (existing) {
+      existing.addEventListener(
+        'load',
+        () => {
+          clearTimeout(timer);
+          finish(activateWa());
+        },
+        { once: true }
+      );
+      existing.addEventListener(
+        'error',
+        () => {
+          clearTimeout(timer);
+          finish(null);
+        },
+        { once: true }
+      );
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://telegram.org/js/telegram-web-app.js';
+    s.async = true;
+    s.dataset.tgWebapp = '1';
+    s.onload = () => {
+      clearTimeout(timer);
+      finish(activateWa());
+    };
+    s.onerror = () => {
+      clearTimeout(timer);
+      finish(null);
+    };
+    document.head.appendChild(s);
+  });
+  return tgWebAppScriptPromise;
+}
+
 function loadAdsgramSdk() {
   if (global.Adsgram && typeof global.Adsgram.init === 'function') {
     return Promise.resolve(global.Adsgram);
   }
   if (adsgramScriptPromise) return adsgramScriptPromise;
+  if (typeof document === 'undefined') return Promise.resolve(null);
 
-  adsgramScriptPromise = new Promise((resolve) => {
-    let settled = false;
-    const finish = (val) => {
-      if (settled) return;
-      settled = true;
-      if (!val) adsgramScriptPromise = null;
-      resolve(val);
-    };
-    const timer = setTimeout(() => finish(null), 4500);
-    const script = document.createElement('script');
-    script.src = 'https://sad.adsgram.ai/js/sad.min.js';
-    script.async = true;
-    script.onload = () => {
-      clearTimeout(timer);
-      finish(global.Adsgram && typeof global.Adsgram.init === 'function' ? global.Adsgram : null);
-    };
-    script.onerror = () => {
-      clearTimeout(timer);
-      finish(null);
-    };
-    document.head.appendChild(script);
-  });
+  adsgramScriptPromise = ensureTelegramSdkLoaded().then(
+    () =>
+      new Promise((resolve) => {
+        if (global.Adsgram && typeof global.Adsgram.init === 'function') {
+          resolve(global.Adsgram);
+          return;
+        }
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          if (!val) adsgramScriptPromise = null;
+          resolve(val);
+        };
+        const timer = setTimeout(() => finish(null), 10000);
+        const script = document.createElement('script');
+        script.src = 'https://sad.adsgram.ai/js/sad.min.js';
+        script.async = true;
+        script.dataset.adsgramSdk = '1';
+        script.onload = () => {
+          clearTimeout(timer);
+          finish(global.Adsgram && typeof global.Adsgram.init === 'function' ? global.Adsgram : null);
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          finish(null);
+        };
+        document.head.appendChild(script);
+      })
+  );
   return adsgramScriptPromise;
+}
+
+function getOrInitAdsgramController() {
+  if (!state.adsgramBlockId) return null;
+  if (cachedAdsgramController && cachedAdsgramBlockId === state.adsgramBlockId) {
+    return cachedAdsgramController;
+  }
+  if (global.Adsgram && typeof global.Adsgram.init === 'function') {
+    try {
+      cachedAdsgramController = global.Adsgram.init({ blockId: state.adsgramBlockId });
+      cachedAdsgramBlockId = state.adsgramBlockId;
+      return cachedAdsgramController;
+    } catch (_) {
+      cachedAdsgramController = null;
+    }
+  }
+  return null;
+}
+
+export async function preloadTelegramAdsgram() {
+  if (state.isPro || !state.adsgramBlockId || !isTelegramMiniAppSession()) {
+    return null;
+  }
+  await loadAdsgramSdk();
+  return getOrInitAdsgramController();
 }
 
 function performDirectBlobSave(blob, filename) {
@@ -131,20 +239,50 @@ async function stageTelegramDownload(blob, filename) {
   }
 }
 
-async function maybeShowTelegramAd() {
-  if (state.isPro || !state.adsgramBlockId || Date.now() - lastTgAdShownMs < TG_AD_COOLDOWN_MS) {
-    return;
+export function maybeShowTelegramAd() {
+  if (
+    state.isPro ||
+    !state.adsgramBlockId ||
+    !isTelegramMiniAppSession() ||
+    Date.now() - lastTgAdShownMs < TG_AD_COOLDOWN_MS
+  ) {
+    return Promise.resolve(false);
   }
-  try {
-    const sdk = await loadAdsgramSdk();
-    if (sdk) {
-      const controller = sdk.init({ blockId: state.adsgramBlockId });
-      if (controller && typeof controller.show === 'function') {
-        await controller.show().catch(() => null);
-        lastTgAdShownMs = Date.now();
-      }
+
+  // Call controller.show() SYNCHRONOUSLY inside the user's tap gesture whenever preloaded!
+  const readyCtrl = getOrInitAdsgramController();
+  if (readyCtrl && typeof readyCtrl.show === 'function') {
+    try {
+      const showPromise = Promise.resolve(readyCtrl.show());
+      return showPromise
+        .then(() => {
+          lastTgAdShownMs = Date.now();
+          return true;
+        })
+        .catch(() => {
+          // Short guard on no-fill/skip instead of locking out for 90s
+          lastTgAdShownMs = Date.now() - (TG_AD_COOLDOWN_MS - TG_AD_RETRY_GUARD_MS);
+          return false;
+        });
+    } catch (_) {
+      return Promise.resolve(false);
     }
-  } catch (_) {}
+  }
+
+  return preloadTelegramAdsgram()
+    .then((ctrl) => {
+      if (ctrl && typeof ctrl.show === 'function') {
+        return Promise.resolve(ctrl.show()).then(() => {
+          lastTgAdShownMs = Date.now();
+          return true;
+        });
+      }
+      return false;
+    })
+    .catch(() => {
+      lastTgAdShownMs = Date.now() - (TG_AD_COOLDOWN_MS - TG_AD_RETRY_GUARD_MS);
+      return false;
+    });
 }
 
 export async function triggerBlobDownload(blob, filename, explicitBtn = null) {
@@ -164,13 +302,11 @@ export async function triggerBlobDownload(blob, filename, explicitBtn = null) {
     targetBtn.textContent = '⏳ Preparing Download...';
   }
 
+  // Start ad synchronously on tap first (if cooldown elapsed), then stage binary over uncontested network
   let staged = null;
   try {
-    const [stageResult] = await Promise.all([
-      stageTelegramDownload(blob, filename),
-      maybeShowTelegramAd(),
-    ]);
-    staged = stageResult;
+    await maybeShowTelegramAd();
+    staged = await stageTelegramDownload(blob, filename);
   } finally {
     if (targetBtn) {
       targetBtn.disabled = false;

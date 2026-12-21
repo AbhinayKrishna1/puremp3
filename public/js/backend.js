@@ -6,6 +6,7 @@ import { showError } from './processing.js';
 import { openProModal } from './dialogs.js';
 import { renderIcon } from './icons.js';
 import { fetchAiQuotaStatus, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
+import { ensureTelegramSdkLoaded, preloadTelegramAdsgram } from './downloads.js';
 
 export function initTelegramMiniAppBridge() {
   try {
@@ -26,28 +27,7 @@ export function initTelegramMiniAppBridge() {
       }
     }
 
-    const activateTgApp = () => {
-      const wa = global.Telegram && global.Telegram.WebApp;
-      if (!wa) return;
-      try {
-        if (typeof wa.ready === 'function') wa.ready();
-        if (typeof wa.expand === 'function') wa.expand();
-      } catch (_) {}
-    };
-
-    if (global.Telegram && global.Telegram.WebApp) {
-      activateTgApp();
-      return;
-    }
-
-    if (typeof document !== 'undefined' && !document.querySelector('script[data-tg-webapp]')) {
-      const s = document.createElement('script');
-      s.src = 'https://telegram.org/js/telegram-web-app.js';
-      s.async = true;
-      s.dataset.tgWebapp = '1';
-      s.onload = activateTgApp;
-      document.head.appendChild(s);
-    }
+    ensureTelegramSdkLoaded();
   } catch (_) {}
 }
 
@@ -132,6 +112,7 @@ export async function initBackendState() {
     }
     if (data && typeof data.adsgram_block_id === 'string' && data.adsgram_block_id.trim()) {
       state.adsgramBlockId = data.adsgram_block_id.trim();
+      preloadTelegramAdsgram();
     }
     if (data && typeof data.country === 'string' && /^[A-Z]{2}$/.test(data.country)) {
       state.countryCode = data.country;

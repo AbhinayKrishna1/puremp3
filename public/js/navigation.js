@@ -1,7 +1,7 @@
 import { global, state, $ } from './state.js';
 import { requestJSON } from './api.js';
 import { seedClipsForDuration } from './configuration.js';
-import { revokeOldUrls } from './downloads.js';
+import { revokeOldUrls, maybeShowTelegramAd } from './downloads.js';
 import { drawWaveform, renderTrimModeUI, renderClipsList, renderMedleyList } from './media.js';
 import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
@@ -1775,6 +1775,7 @@ export function renderToolSpecificControls() {
       if (mainActionBtn) mainActionBtn.disabled = true;
       try {
         if (!state.cachedStems || state.cachedStems.sourceBuffer !== state.decodedBuffer) {
+          const tgPreviewAdPromise = maybeShowTelegramAd();
           pausedOffset = 0;
           playLiveBtn.textContent = 'AI Separating (0%)...';
           setProgress(2, 'Starting Studio AI Vocal Separator...');
@@ -1782,6 +1783,7 @@ export function renderToolSpecificControls() {
             playLiveBtn.textContent = `AI Separating (${pct}%)...`;
             setProgress(pct, label || `AI Separating Voice & Music (${pct}%)...`);
           });
+          await tgPreviewAdPromise;
           $('progress-panel').classList.add('hidden');
           state.cachedStems = { sourceBuffer: state.decodedBuffer, ...separated };
           refreshAiQuotaBadgeDOM();
