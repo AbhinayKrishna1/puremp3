@@ -5,6 +5,7 @@ import { openTool, openGuide, openGuidesHub, getDynamicCategories, isSpaPlainCli
 import { renderIcon } from './icons.js';
 import { initSiteHoverSystem } from './hover-fx.js';
 import { restoreRazorpayPayment, startRazorpayCheckout } from './razorpay.js';
+import { isTelegramMiniAppSession } from './downloads.js';
 
 let currentGeoPlan = null;
 
@@ -156,6 +157,10 @@ export function hydrateStaticShell() {
   const adsMeta = $('adsense-account-meta');
   if (adsMeta && monetization.adsense && monetization.adsense.clientId) {
     adsMeta.setAttribute('content', monetization.adsense.clientId);
+  }
+  const monetagMeta = $('monetag-verification-meta');
+  if (monetagMeta && monetization.monetag && monetization.monetag.verificationMeta) {
+    monetagMeta.setAttribute('content', monetization.monetag.verificationMeta);
   }
 
   $('inprogress-ad-slot').classList.add('hidden');
@@ -717,6 +722,7 @@ export function renderBitrateCards() {
 export function renderAdSlots() {
   const monetization = state.config.monetization || {};
   const ads = monetization.adsense || {};
+  const monetag = monetization.monetag || {};
   const aff = monetization.affiliate || {};
   const inProg = $('inprogress-ad-slot');
   const leader = $('leaderboard-ad-slot');
@@ -726,11 +732,28 @@ export function renderAdSlots() {
     inProg.classList.add('hidden');
     leader.classList.add('hidden');
     if (partnerEl) partnerEl.classList.add('hidden');
+    const mtScript = document.querySelector('script[data-monetag-vignette]');
+    if (mtScript) mtScript.remove();
     return;
   }
 
   if (partnerEl) {
     partnerEl.classList.toggle('hidden', !aff.enabled);
+  }
+
+  if (
+    monetag.enabled &&
+    monetag.vignetteZoneId &&
+    monetag.vignetteScriptSrc &&
+    !isTelegramMiniAppSession() &&
+    !document.querySelector('script[data-monetag-vignette]')
+  ) {
+    const ms = document.createElement('script');
+    ms.async = true;
+    ms.dataset.monetagVignette = '1';
+    ms.dataset.zone = String(monetag.vignetteZoneId);
+    ms.src = String(monetag.vignetteScriptSrc);
+    (document.body || document.documentElement).appendChild(ms);
   }
 
   if (ads.enabled && ads.clientId) {
