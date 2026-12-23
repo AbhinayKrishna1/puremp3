@@ -114,12 +114,18 @@
       ]
     },
     "adsense": {
-      "enabled": true,
+      "enabled": false,
       "clientId": "ca-pub-5964832942219527",
       "inProgressSlotId": "",
       "leaderboardSlotId": "",
       "placeholderInProgress": "Encoding audio locally inside your browser memory — zero bytes transmitted externally.",
       "placeholderLeaderboard": "Display unit hidden when Pro Pass is active."
+    },
+    "monetag": {
+      "enabled": false,
+      "verificationMeta": "27fe89137549f89936dcc08ffbbaa734",
+      "vignetteZoneId": "",
+      "vignetteScriptSrc": ""
     },
     "affiliate": {
       "enabled": true,

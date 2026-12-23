@@ -341,6 +341,7 @@ function injectHeadAndShellSeo(
     ogImageUrl,
     jsonLd,
     adsenseClientId,
+    monetagVerification = '',
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -407,6 +408,12 @@ function injectHeadAndShellSeo(
     html = html.replace(
       /<meta id="adsense-account-meta" name="google-adsense-account" content="[^"]*"\s*\/>/,
       `<meta id="adsense-account-meta" name="google-adsense-account" content="${escapeHTML(adsenseClientId)}" />`
+    );
+  }
+  if (monetagVerification) {
+    html = html.replace(
+      /<meta id="monetag-verification-meta" name="monetag" content="[^"]*"\s*\/>/,
+      `<meta id="monetag-verification-meta" name="monetag" content="${escapeHTML(monetagVerification)}" />`
     );
   }
   html = html.replace(
@@ -489,6 +496,7 @@ function renderStandalonePageHtml(
     ogImageUrl,
     jsonLd,
     adsenseClientId,
+    monetagVerification = '',
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -506,6 +514,7 @@ function renderStandalonePageHtml(
     ogImageUrl,
     jsonLd,
     adsenseClientId,
+    monetagVerification,
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -552,6 +561,7 @@ const siteUrl = (brand.siteUrl || 'https://audioslicelab.com').replace(/\/+$/, '
 const ogImagePath = brand.ogImage || '/images/og-cover.png';
 const ogImageUrl = ogImagePath.startsWith('http') ? ogImagePath : `${siteUrl}${ogImagePath}`;
 const adsenseClientId = config.monetization?.adsense?.clientId || '';
+const monetagVerification = config.monetization?.monetag?.verificationMeta || '';
 const footerLinksHtml = [
   ...(guides.length ? ['<a href="/audio-guides">Audio Guides</a>'] : []),
   ...legalPages.map((p) => `<a href="${escapeHTML(p.slug)}" data-legal-id="${escapeHTML(p.id)}">${escapeHTML(p.title)}</a>`),
@@ -567,6 +577,7 @@ let homeHtml = injectHeadAndShellSeo(template, {
   ogImageUrl,
   jsonLd: buildHomeJsonLd(brand, tools, siteUrl, ogImageUrl),
   adsenseClientId,
+  monetagVerification,
   brandName,
   brandTagline,
   footerLinksHtml,
@@ -607,6 +618,7 @@ for (const tool of tools) {
     ogImageUrl,
     jsonLd: buildToolJsonLd(tool, brand, siteUrl, ogImageUrl),
     adsenseClientId,
+    monetagVerification,
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -692,6 +704,7 @@ if (guides.length) {
       url: `${siteUrl}/audio-guides`,
     },
     adsenseClientId,
+    monetagVerification,
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -791,6 +804,7 @@ if (guides.length) {
         ],
       },
       adsenseClientId,
+      monetagVerification,
       brandName,
       brandTagline,
       footerLinksHtml,
@@ -849,6 +863,7 @@ for (const page of legalPages) {
       description: pageDesc.slice(0, 160),
     },
     adsenseClientId,
+    monetagVerification,
     brandName,
     brandTagline,
     footerLinksHtml,
@@ -874,6 +889,7 @@ let notFoundHtml = injectHeadAndShellSeo(template, {
     url: `${siteUrl}/`,
   },
   adsenseClientId,
+  monetagVerification,
   brandName,
   brandTagline,
   footerLinksHtml,
