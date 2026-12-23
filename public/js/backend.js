@@ -125,6 +125,7 @@ export async function initBackendState() {
   } finally {
     if (!state.isPro) {
       renderAdSlots();
+      preloadTelegramAdsgram();
     }
   }
 }

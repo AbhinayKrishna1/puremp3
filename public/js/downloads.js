@@ -1,6 +1,7 @@
 import { global, state } from './state.js';
 
 let tgWebAppScriptPromise = null;
+let monetagTgSdkPromise = null;
 let adsgramScriptPromise = null;
 let cachedAdsgramController = null;
 let cachedAdsgramBlockId = '';
@@ -162,6 +163,59 @@ function loadAdsgramSdk() {
   return adsgramScriptPromise;
 }
 
+function getMonetagTelegramConfig() {
+  const mt = state.config && state.config.monetization && state.config.monetization.monetag;
+  if (!mt || !mt.enabled || !mt.telegramMiniAppZoneId || !mt.telegramMiniAppSdkSrc || !mt.telegramMiniAppSdkFn) {
+    return null;
+  }
+  return mt;
+}
+
+function loadMonetagTelegramSdk() {
+  const mt = getMonetagTelegramConfig();
+  if (!mt) return Promise.resolve(null);
+  const fnName = String(mt.telegramMiniAppSdkFn);
+  if (typeof global[fnName] === 'function') {
+    return Promise.resolve(global[fnName]);
+  }
+  if (monetagTgSdkPromise) return monetagTgSdkPromise;
+  if (typeof document === 'undefined') return Promise.resolve(null);
+
+  monetagTgSdkPromise = ensureTelegramSdkLoaded().then(
+    () =>
+      new Promise((resolve) => {
+        if (typeof global[fnName] === 'function') {
+          resolve(global[fnName]);
+          return;
+        }
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          if (!val) monetagTgSdkPromise = null;
+          resolve(val);
+        };
+        const timer = setTimeout(() => finish(typeof global[fnName] === 'function' ? global[fnName] : null), 10000);
+        const script = document.createElement('script');
+        script.src = String(mt.telegramMiniAppSdkSrc);
+        script.async = true;
+        script.dataset.zone = String(mt.telegramMiniAppZoneId);
+        script.dataset.sdk = fnName;
+        script.dataset.monetagTgSdk = '1';
+        script.onload = () => {
+          clearTimeout(timer);
+          finish(typeof global[fnName] === 'function' ? global[fnName] : null);
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          finish(null);
+        };
+        document.head.appendChild(script);
+      })
+  );
+  return monetagTgSdkPromise;
+}
+
 function getOrInitAdsgramController() {
   if (!state.adsgramBlockId) return null;
   if (cachedAdsgramController && cachedAdsgramBlockId === state.adsgramBlockId) {
@@ -180,11 +234,15 @@ function getOrInitAdsgramController() {
 }
 
 export async function preloadTelegramAdsgram() {
-  if (state.isPro || !state.adsgramBlockId || !isTelegramMiniAppSession()) {
+  if (state.isPro || !isTelegramMiniAppSession()) {
     return null;
   }
-  await loadAdsgramSdk();
-  return getOrInitAdsgramController();
+  const tasks = [loadMonetagTelegramSdk()];
+  if (state.adsgramBlockId) {
+    tasks.push(loadAdsgramSdk().then(() => getOrInitAdsgramController()));
+  }
+  const [, adsgramCtrl] = await Promise.all(tasks);
+  return adsgramCtrl || null;
 }
 
 function performDirectBlobSave(blob, filename) {
@@ -239,28 +297,20 @@ async function stageTelegramDownload(blob, filename) {
   }
 }
 
-export function maybeShowTelegramAd() {
-  if (
-    state.isPro ||
-    !state.adsgramBlockId ||
-    !isTelegramMiniAppSession() ||
-    Date.now() - lastTgAdShownMs < TG_AD_COOLDOWN_MS
-  ) {
+function tryShowAdsgramFallback() {
+  if (!state.adsgramBlockId) {
+    lastTgAdShownMs = Date.now() - (TG_AD_COOLDOWN_MS - TG_AD_RETRY_GUARD_MS);
     return Promise.resolve(false);
   }
-
-  // Call controller.show() SYNCHRONOUSLY inside the user's tap gesture whenever preloaded!
   const readyCtrl = getOrInitAdsgramController();
   if (readyCtrl && typeof readyCtrl.show === 'function') {
     try {
-      const showPromise = Promise.resolve(readyCtrl.show());
-      return showPromise
+      return Promise.resolve(readyCtrl.show())
         .then(() => {
           lastTgAdShownMs = Date.now();
           return true;
         })
         .catch(() => {
-          // Short guard on no-fill/skip instead of locking out for 90s
           lastTgAdShownMs = Date.now() - (TG_AD_COOLDOWN_MS - TG_AD_RETRY_GUARD_MS);
           return false;
         });
@@ -268,9 +318,9 @@ export function maybeShowTelegramAd() {
       return Promise.resolve(false);
     }
   }
-
-  return preloadTelegramAdsgram()
-    .then((ctrl) => {
+  return loadAdsgramSdk()
+    .then(() => {
+      const ctrl = getOrInitAdsgramController();
       if (ctrl && typeof ctrl.show === 'function') {
         return Promise.resolve(ctrl.show()).then(() => {
           lastTgAdShownMs = Date.now();
@@ -283,6 +333,50 @@ export function maybeShowTelegramAd() {
       lastTgAdShownMs = Date.now() - (TG_AD_COOLDOWN_MS - TG_AD_RETRY_GUARD_MS);
       return false;
     });
+}
+
+export function maybeShowTelegramAd() {
+  const mt = getMonetagTelegramConfig();
+  if (
+    state.isPro ||
+    (!mt && !state.adsgramBlockId) ||
+    !isTelegramMiniAppSession() ||
+    Date.now() - lastTgAdShownMs < TG_AD_COOLDOWN_MS
+  ) {
+    return Promise.resolve(false);
+  }
+
+  // 1. Primary Waterfall: Monetag Telegram MiniApp SDK (100% global fill + shared $5 payout!)
+  if (mt) {
+    const readyFn = global[mt.telegramMiniAppSdkFn];
+    if (typeof readyFn === 'function') {
+      try {
+        return Promise.resolve(readyFn())
+          .then(() => {
+            lastTgAdShownMs = Date.now();
+            return true;
+          })
+          .catch(() => tryShowAdsgramFallback());
+      } catch (_) {
+        return tryShowAdsgramFallback();
+      }
+    }
+
+    return loadMonetagTelegramSdk()
+      .then((loadedFn) => {
+        if (typeof loadedFn === 'function') {
+          return Promise.resolve(loadedFn()).then(() => {
+            lastTgAdShownMs = Date.now();
+            return true;
+          });
+        }
+        return tryShowAdsgramFallback();
+      })
+      .catch(() => tryShowAdsgramFallback());
+  }
+
+  // 2. Fallback Waterfall: Adsgram Interstitial
+  return tryShowAdsgramFallback();
 }
 
 export async function triggerBlobDownload(blob, filename, explicitBtn = null) {

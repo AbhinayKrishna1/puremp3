@@ -15,6 +15,7 @@ import {
 } from './ai-vocal-client.js';
 
 let searchQuery = '';
+let tgToolSwitchCount = 0;
 
 export function isSpaPlainClick(e) {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
@@ -631,6 +632,13 @@ export function openTool(toolId, pushUrl = true, preserveLoadedMedia = false) {
   pauseResultAudioPlayer();
   const tool = state.tools.find((t) => t.id === toolId) || state.tools[0];
   if (!tool) return;
+
+  if (pushUrl) {
+    tgToolSwitchCount += 1;
+    if (tgToolSwitchCount >= 2) {
+      maybeShowTelegramAd();
+    }
+  }
 
   if (!preserveLoadedMedia) {
     revokeOldUrls();
