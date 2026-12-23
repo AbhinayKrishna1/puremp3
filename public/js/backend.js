@@ -88,8 +88,6 @@ export async function initBackendState() {
       deactivateProUI({ clearStorage: false });
       showError(`Unable to verify Pro access: ${error.message}`);
     }
-  } else {
-    renderAdSlots();
   }
 
   try {
@@ -124,6 +122,10 @@ export async function initBackendState() {
     updateStatsBadge(data.total_conversions || 0);
   } catch (error) {
     console.warn('Usage statistics are unavailable:', error);
+  } finally {
+    if (!state.isPro) {
+      renderAdSlots();
+    }
   }
 }
 
