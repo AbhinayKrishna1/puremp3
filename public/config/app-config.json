@@ -125,7 +125,10 @@
       "enabled": true,
       "verificationMeta": "27fe89137549f89936dcc08ffbbaa734",
       "vignetteZoneId": "12551139",
-      "vignetteScriptSrc": "https://n6wxm.com/vignette.min.js"
+      "vignetteScriptSrc": "https://n6wxm.com/vignette.min.js",
+      "telegramMiniAppZoneId": "12551233",
+      "telegramMiniAppSdkSrc": "https://libtl.com/sdk.js",
+      "telegramMiniAppSdkFn": "show_12551233"
     },
     "affiliate": {
       "enabled": true,
