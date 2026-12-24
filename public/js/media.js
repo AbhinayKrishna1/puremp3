@@ -8,7 +8,323 @@ import { abortActiveAiWorker } from './ai-vocal-client.js';
 
 let activePreviewTag = null;
 let currentDecodeId = 0;
-let cachedWavePeaks = null;
+const peaksByBuffer = new WeakMap();
+const scrubberDrawMap = new WeakMap();
+let miniWaveResizeObserver = null;
+
+function getCachedPeaks(buffer, buckets) {
+  let byBucket = peaksByBuffer.get(buffer);
+  if (!byBucket) {
+    byBucket = new Map();
+    peaksByBuffer.set(buffer, byBucket);
+  }
+  let peaks = byBucket.get(buckets);
+  if (!peaks) {
+    peaks = global.PureAudioEngine.extractWaveformPeaks(buffer, buckets);
+    byBucket.set(buckets, peaks);
+  }
+  return peaks;
+}
+
+function ensureMiniWaveObserver() {
+  if (miniWaveResizeObserver || typeof global.ResizeObserver !== 'function') {
+    return miniWaveResizeObserver;
+  }
+  miniWaveResizeObserver = new global.ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const fn = scrubberDrawMap.get(entry.target);
+      if (typeof fn === 'function') fn();
+    }
+  });
+  return miniWaveResizeObserver;
+}
+
+function drawGrabHandle(ctx, x, width, height, fillColor) {
+  const clampedX = Math.max(4.5, Math.min(width - 4.5, x));
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(clampedX - 0.85, 0, 1.7, height);
+
+  const pillW = 8.5;
+  const pillH = Math.min(24, Math.max(15, height * 0.58));
+  const pillX = clampedX - pillW / 2;
+  const pillY = (height - pillH) / 2;
+
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 3.5);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  const gripH = Math.max(6, pillH * 0.42);
+  const gripY = (height - gripH) / 2;
+  ctx.fillRect(clampedX - 1.6, gripY, 1, gripH);
+  ctx.fillRect(clampedX + 0.6, gripY, 1, gripH);
+}
+
+export function drawScrubberCanvas(canvas, buffer, opts = {}) {
+  if (!canvas || !buffer || canvas.offsetParent === null) return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const dpr = Math.min(2, global.devicePixelRatio || 1);
+  const width = rect.width;
+  const height = rect.height;
+  const targetW = Math.round(width * dpr);
+  const targetH = Math.round(height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
+  const buckets = Math.max(36, Math.min(240, Math.floor(width / 4.2)));
+  const peaks = getCachedPeaks(buffer, buckets);
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const styles = global.getComputedStyle(document.documentElement);
+  const baseBarColor = styles.getPropertyValue('--border-strong').trim() || '#94a3b8';
+  const accentColor = styles.getPropertyValue('--accent').trim() || '#0284c7';
+  const accentSoft = styles.getPropertyValue('--bg-accent-soft').trim() || 'rgba(2,132,199,0.12)';
+  const successColor = styles.getPropertyValue('--success').trim() || '#059669';
+  const successSoft = styles.getPropertyValue('--bg-success-soft').trim() || 'rgba(5,150,105,0.14)';
+
+  const dur = Math.max(0.1, buffer.duration);
+  const isMarker = opts.mode === 'marker';
+  const activeColor = isMarker ? successColor : accentColor;
+  const activeSoft = isMarker ? successSoft : accentSoft;
+
+  let s = 0;
+  let e = dur;
+  if (isMarker) {
+    s = Math.max(0, Math.min(dur, Number(opts.markerSec) || 0));
+    const span = Number(opts.spanSec) > 0 ? Number(opts.spanSec) : Math.min(12, dur * 0.25);
+    e = Math.min(dur, s + span);
+  } else {
+    s = Math.max(0, Math.min(dur, Number(opts.startSec) || 0));
+    e = Math.max(s + 0.05, Math.min(dur, Number(opts.endSec) || dur));
+  }
+
+  const xS = (s / dur) * width;
+  const xE = (e / dur) * width;
+  const selW = Math.max(2, xE - xS);
+
+  ctx.fillStyle = activeSoft;
+  ctx.fillRect(xS, 0, selW, height);
+
+  const count = peaks.length;
+  const gap = Math.max(1, width * 0.0025);
+  const barW = Math.max(1.4, (width - gap * count) / count);
+
+  for (let i = 0; i < count; i++) {
+    const tSec = ((i + 0.5) / count) * dur;
+    const inside = tSec >= s && tSec <= e;
+    ctx.fillStyle = inside ? activeColor : baseBarColor;
+    const amp = Math.max(0.1, peaks[i]);
+    const barH = amp * (height * 0.8);
+    const x = i * (barW + gap);
+    const y = (height - barH) / 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, barW, barH, barW * 0.45);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = activeColor;
+  ctx.fillRect(xS, 0, selW, 1.4);
+  ctx.fillRect(xS, height - 1.4, selW, 1.4);
+
+  if (isMarker) {
+    drawGrabHandle(ctx, xS, width, height, activeColor);
+  } else {
+    drawGrabHandle(ctx, xS, width, height, activeColor);
+    drawGrabHandle(ctx, xE, width, height, activeColor);
+  }
+}
+
+export function bindInteractiveWaveScrubber(canvas, buffer, options) {
+  if (!canvas || !buffer) return () => {};
+  const mode = options.mode || 'range';
+  const dur = Math.max(0.2, buffer.duration);
+  const minLen = Math.min(1.0, dur * 0.25);
+
+  const redraw = () => {
+    if (mode === 'marker') {
+      const m = options.getMarker();
+      drawScrubberCanvas(canvas, buffer, {
+        mode: 'marker',
+        markerSec: m.markerSec,
+        spanSec: m.spanSec,
+      });
+    } else {
+      const r = options.getRange();
+      drawScrubberCanvas(canvas, buffer, {
+        mode: 'range',
+        startSec: r.s,
+        endSec: r.e,
+      });
+    }
+  };
+
+  scrubberDrawMap.set(canvas, redraw);
+  const ro = ensureMiniWaveObserver();
+  if (ro) ro.observe(canvas);
+  requestAnimationFrame(redraw);
+
+  let dragRole = null; // 'start' | 'end' | 'slide' | 'marker'
+  let downX = 0;
+  let downY = 0;
+  let captured = false;
+  let cancelledForScroll = false;
+  let initialS = 0;
+  let initialE = dur;
+
+  const secAtClientX = (clientX) => {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return 0;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return ratio * dur;
+  };
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    downX = ev.clientX;
+    downY = ev.clientY;
+    captured = false;
+    cancelledForScroll = false;
+    const localX = ev.clientX - rect.left;
+
+    if (mode === 'marker') {
+      dragRole = 'marker';
+    } else {
+      const r = options.getRange();
+      initialS = Math.max(0, Math.min(dur, r.s));
+      initialE = Math.max(initialS + minLen, Math.min(dur, r.e));
+      const xS = (initialS / dur) * rect.width;
+      const xE = (initialE / dur) * rect.width;
+      const distS = Math.abs(localX - xS);
+      const distE = Math.abs(localX - xE);
+      const hitRadius = 22;
+
+      if (distS <= hitRadius && distS <= distE) {
+        dragRole = 'start';
+      } else if (distE <= hitRadius) {
+        dragRole = 'end';
+      } else if (localX > xS + hitRadius && localX < xE - hitRadius) {
+        dragRole = 'slide';
+      } else {
+        dragRole = distS <= distE ? 'start' : 'end';
+      }
+    }
+
+    if (ev.pointerType === 'mouse') {
+      if (canvas.setPointerCapture) {
+        try {
+          canvas.setPointerCapture(ev.pointerId);
+          captured = true;
+        } catch (_) {}
+      }
+      // On desktop click outside handle, immediately move marker/nearest handle
+      if (dragRole === 'marker') {
+        const nextM = Math.max(0, Math.min(Math.max(0, dur - 0.5), secAtClientX(ev.clientX)));
+        options.onChange(nextM, false);
+        redraw();
+      }
+    }
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!dragRole || cancelledForScroll) return;
+    const dx = Math.abs(ev.clientX - downX);
+    const dy = Math.abs(ev.clientY - downY);
+
+    if (!captured) {
+      if (dy > dx && dy > 6) {
+        cancelledForScroll = true;
+        dragRole = null;
+        return;
+      }
+      if (dx > 5) {
+        if (canvas.setPointerCapture) {
+          try {
+            canvas.setPointerCapture(ev.pointerId);
+            captured = true;
+          } catch (_) {}
+        }
+      } else {
+        return;
+      }
+    }
+
+    if (mode === 'marker') {
+      const nextM = Math.max(0, Math.min(Math.max(0, dur - 0.5), secAtClientX(ev.clientX)));
+      options.onChange(nextM, false);
+      redraw();
+      return;
+    }
+
+    const cur = options.getRange();
+    let s = Math.max(0, Math.min(dur, cur.s));
+    let e = Math.max(s + minLen, Math.min(dur, cur.e));
+
+    if (dragRole === 'start') {
+      s = Math.max(0, Math.min(e - minLen, secAtClientX(ev.clientX)));
+    } else if (dragRole === 'end') {
+      e = Math.max(s + minLen, Math.min(dur, secAtClientX(ev.clientX)));
+    } else if (dragRole === 'slide') {
+      const rect = canvas.getBoundingClientRect();
+      const deltaSec = rect.width ? ((ev.clientX - downX) / rect.width) * dur : 0;
+      const winLen = initialE - initialS;
+      s = Math.max(0, Math.min(dur - winLen, initialS + deltaSec));
+      e = s + winLen;
+    }
+
+    options.onChange(s, e, false);
+    redraw();
+  });
+
+  const endDrag = (ev) => {
+    if (!dragRole || cancelledForScroll) {
+      dragRole = null;
+      cancelledForScroll = false;
+      captured = false;
+      return;
+    }
+    if (captured) {
+      if (mode === 'marker') {
+        const m = options.getMarker();
+        options.onChange(m.markerSec, true);
+      } else {
+        const r = options.getRange();
+        options.onChange(r.s, r.e, true);
+      }
+    } else if (mode === 'marker') {
+      // Quick tap on mobile sets marker position cleanly
+      const nextM = Math.max(0, Math.min(Math.max(0, dur - 0.5), secAtClientX(ev.clientX)));
+      options.onChange(nextM, true);
+    }
+    dragRole = null;
+    captured = false;
+    redraw();
+  };
+
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', () => {
+    dragRole = null;
+    cancelledForScroll = false;
+    captured = false;
+  });
+
+  return redraw;
+}
+
+export function refreshVisibleMiniWaveforms() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.mini-wave-scrubber').forEach((el) => {
+    const fn = scrubberDrawMap.get(el);
+    if (typeof fn === 'function') fn();
+  });
+}
 
 export async function handleSelectedFiles(fileList) {
   if (!fileList || !fileList.length) return;
@@ -86,35 +402,32 @@ export async function handleSelectedFiles(fileList) {
   }
 }
 
-export function drawWaveform() {
+export function drawWaveform(skipMiniRefresh = false) {
+  if (!skipMiniRefresh) {
+    refreshVisibleMiniWaveforms();
+  }
   const canvas = $('waveform-canvas');
   if (!canvas || !state.decodedBuffer || canvas.offsetParent === null) return;
 
   const rect = canvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  const dpr = global.devicePixelRatio || 1;
+  const dpr = Math.min(2, global.devicePixelRatio || 1);
   const width = rect.width;
   const height = rect.height;
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
+  const targetW = Math.round(width * dpr);
+  const targetH = Math.round(height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
 
   // Compute & cache dynamic bar peaks per buffer + bucket count so 120fps drag/resize never rescans PCM
   const dynamicBuckets = Math.max(40, Math.min(320, Math.floor(width / 4.5)));
-  let peaks;
-  if (
-    cachedWavePeaks &&
-    cachedWavePeaks.buffer === state.decodedBuffer &&
-    cachedWavePeaks.buckets === dynamicBuckets
-  ) {
-    peaks = cachedWavePeaks.peaks;
-  } else {
-    peaks = global.PureAudioEngine.extractWaveformPeaks(state.decodedBuffer, dynamicBuckets);
-    cachedWavePeaks = { buffer: state.decodedBuffer, buckets: dynamicBuckets, peaks };
-  }
+  const peaks = getCachedPeaks(state.decodedBuffer, dynamicBuckets);
 
   const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
 
   const styles = global.getComputedStyle(document.documentElement);
@@ -159,6 +472,21 @@ export function drawWaveform() {
     ctx.roundRect(x, y, barW, barH, barW * 0.45);
     ctx.fill();
   }
+
+  if (state.trimMode === 'clips' && dur > 0 && state.files.length <= 1) {
+    ranges.forEach((r) => {
+      if (r.e > r.s) {
+        const xS = (r.s / dur) * width;
+        const xE = (r.e / dur) * width;
+        const selW = Math.max(2, xE - xS);
+        ctx.fillStyle = activeBarColor;
+        ctx.fillRect(xS, 0, selW, 1.4);
+        ctx.fillRect(xS, height - 1.4, selW, 1.4);
+        drawGrabHandle(ctx, xS, width, height, activeBarColor);
+        drawGrabHandle(ctx, xE, width, height, activeBarColor);
+      }
+    });
+  }
 }
 
 export function renderTrimModeUI() {
@@ -174,27 +502,42 @@ export function renderTrimModeUI() {
 export function renderClipsList() {
   const list = $('clip-list');
   const maxDur = state.decodedBuffer ? state.decodedBuffer.duration : null;
+  const hasWave = Boolean(state.decodedBuffer && maxDur > 0 && state.files.length <= 1);
+  const clipRedrawById = new Map();
 
   list.innerHTML = state.clips
     .map((c, idx) => {
       const s = global.PureAudioEngine.parseTimestamp(c.start, 0);
-      const e = global.PureAudioEngine.parseTimestamp(c.end, 0);
+      const e = global.PureAudioEngine.parseTimestamp(c.end, maxDur || 0);
       const dur = Math.max(0, e - s);
       return `
       <div class="clip-row">
-        <div class="clip-inputs-group">
-          <span class="tool-card-badge font-bold">Part #${idx + 1}</span>
-          <div class="time-input-wrap">
-            <label>Start Time</label>
-            <input type="text" class="time-input tabular" value="${escapeHTML(c.start)}" data-clip-id="${c.id}" data-field="start" />
+        <div class="flex-1 min-w-0 stack-xs">
+          ${
+            hasWave
+              ? `<div class="mini-wave-wrap">
+                   <canvas class="mini-wave-scrubber" data-clip-wave="${c.id}" aria-label="Drag handles to trim Part #${idx + 1}"></canvas>
+                   <div class="mini-wave-hint">
+                     <span>Drag left/right handles (or slide middle) to select part</span>
+                     <span class="tabular" data-clip-span="${c.id}">${escapeHTML(c.start)} – ${escapeHTML(c.end)}</span>
+                   </div>
+                 </div>`
+              : ''
+          }
+          <div class="clip-inputs-group">
+            <span class="tool-card-badge font-bold">Part #${idx + 1}</span>
+            <div class="time-input-wrap">
+              <label>Start Time</label>
+              <input type="text" class="time-input tabular" value="${escapeHTML(c.start)}" data-clip-id="${c.id}" data-field="start" />
+            </div>
+            <div class="time-input-wrap">
+              <label>End Time</label>
+              <input type="text" class="time-input tabular" value="${escapeHTML(c.end)}" data-clip-id="${c.id}" data-field="end" />
+            </div>
+            <span class="text-xs text-muted tabular" data-clip-dur="${c.id}">
+              (${dur.toFixed(1).replace(/\.0$/, '')}s${maxDur && e > maxDur ? ' • clamped' : ''})
+            </span>
           </div>
-          <div class="time-input-wrap">
-            <label>End Time</label>
-            <input type="text" class="time-input tabular" value="${escapeHTML(c.end)}" data-clip-id="${c.id}" data-field="end" />
-          </div>
-          <span class="text-xs text-muted tabular" data-clip-dur="${c.id}">
-            (${dur.toFixed(1).replace(/\.0$/, '')}s${maxDur && e > maxDur ? ' • clamped' : ''})
-          </span>
         </div>
 
         <div class="row-wrap">
@@ -210,6 +553,45 @@ export function renderClipsList() {
     })
     .join('');
 
+  if (hasWave) {
+    list.querySelectorAll('canvas[data-clip-wave]').forEach((cv) => {
+      const id = Number(cv.getAttribute('data-clip-wave'));
+      const redraw = bindInteractiveWaveScrubber(cv, state.decodedBuffer, {
+        mode: 'range',
+        getRange: () => {
+          const clip = state.clips.find((x) => x.id === id);
+          if (!clip) return { s: 0, e: maxDur };
+          return {
+            s: global.PureAudioEngine.parseTimestamp(clip.start, 0),
+            e: global.PureAudioEngine.parseTimestamp(clip.end, maxDur),
+          };
+        },
+        onChange: (newS, newE) => {
+          const clip = state.clips.find((x) => x.id === id);
+          if (!clip) return;
+          clip.start = global.PureAudioEngine.formatDuration(newS);
+          clip.end = global.PureAudioEngine.formatDuration(newE);
+          const sInp = list.querySelector(`input[data-clip-id="${id}"][data-field="start"]`);
+          const eInp = list.querySelector(`input[data-clip-id="${id}"][data-field="end"]`);
+          const durBadge = list.querySelector(`[data-clip-dur="${id}"]`);
+          const spanBadge = list.querySelector(`[data-clip-span="${id}"]`);
+          if (sInp) sInp.value = clip.start;
+          if (eInp) eInp.value = clip.end;
+          if (durBadge) {
+            const d = Math.max(0, newE - newS);
+            durBadge.textContent = `(${d.toFixed(1).replace(/\.0$/, '')}s)`;
+          }
+          if (spanBadge) {
+            spanBadge.textContent = `${clip.start} – ${clip.end}`;
+          }
+          drawWaveform(true);
+          updateInspectorSummary();
+        },
+      });
+      clipRedrawById.set(id, redraw);
+    });
+  }
+
   list.querySelectorAll('input[data-clip-id]').forEach((inp) => {
     const syncClipValue = (rerender) => {
       const id = Number(inp.getAttribute('data-clip-id'));
@@ -218,13 +600,19 @@ export function renderClipsList() {
       if (!target) return;
       target[field] = inp.value;
       const durBadge = list.querySelector(`[data-clip-dur="${id}"]`);
+      const spanBadge = list.querySelector(`[data-clip-span="${id}"]`);
+      const s = global.PureAudioEngine.parseTimestamp(target.start, 0);
+      const e = global.PureAudioEngine.parseTimestamp(target.end, maxDur || 0);
       if (durBadge) {
-        const s = global.PureAudioEngine.parseTimestamp(target.start, 0);
-        const e = global.PureAudioEngine.parseTimestamp(target.end, 0);
         const d = Math.max(0, e - s);
         durBadge.textContent = `(${d.toFixed(1).replace(/\.0$/, '')}s${maxDur && e > maxDur ? ' • clamped' : ''})`;
       }
-      drawWaveform();
+      if (spanBadge) {
+        spanBadge.textContent = `${target.start} – ${target.end}`;
+      }
+      const redrawMini = clipRedrawById.get(id);
+      if (redrawMini && !rerender) redrawMini();
+      drawWaveform(true);
       updateInspectorSummary();
       if (rerender) renderClipsList();
     };
@@ -329,7 +717,7 @@ export function renderMedleyList() {
       <div id="medley-empty-dz" class="dropzone">
         <div class="dropzone-icon">${renderIcon('layers', 'ui-icon')}</div>
         <div class="text-md font-bold">Select 2 or More Songs for Your Medley</div>
-        <div class="text-xs text-muted">Customize start &amp; end timestamps per track${state.isPro ? '' : ` • Free up to ${freeMax} songs (${freeMax + 1}+ with Pro Pass)`}</div>
+        <div class="text-xs text-muted">Drag handles on each song's waveform or type exact timestamps${state.isPro ? '' : ` • Free up to ${freeMax} songs (${freeMax + 1}+ with Pro Pass)`}</div>
       </div>
     `;
     const dz = $('medley-empty-dz');
@@ -337,15 +725,27 @@ export function renderMedleyList() {
     return;
   }
 
+  const medleyRedrawById = new Map();
+
   list.innerHTML = state.medleySongs
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const sSec = global.PureAudioEngine.parseTimestamp(item.start, 0);
+      const eSec = global.PureAudioEngine.parseTimestamp(item.end, item.buffer.duration);
+      const selDurStr = global.PureAudioEngine.formatDuration(Math.max(0, eSec - sSec));
+      return `
     <div class="clip-row">
       <div class="flex-1 min-w-0 stack-xs">
         <div class="medley-title-row">
           <span class="tool-card-badge popular">Song #${idx + 1}</span>
           <strong class="text-sm truncate">${escapeHTML(item.file.name)}</strong>
           <span class="text-xs text-muted tabular">(${global.PureAudioEngine.formatDuration(item.buffer.duration)})</span>
+        </div>
+        <div class="mini-wave-wrap">
+          <canvas class="mini-wave-scrubber" data-medley-wave="${item.id}" aria-label="Drag handles to trim Song #${idx + 1}"></canvas>
+          <div class="mini-wave-hint">
+            <span>Drag left/right handles (or slide middle) to pick best part</span>
+            <span class="tabular" data-medley-dur="${item.id}">Selected: ${selDurStr} (${escapeHTML(item.start)} – ${escapeHTML(item.end)})</span>
+          </div>
         </div>
         <div class="clip-inputs-group">
           <div class="time-input-wrap">
@@ -363,16 +763,55 @@ export function renderMedleyList() {
         <button type="button" class="btn btn-sm text-danger" data-medley-del="${item.id}">✕</button>
       </div>
     </div>
-  `
-    )
+  `;
+    })
     .join('');
+
+  list.querySelectorAll('canvas[data-medley-wave]').forEach((cv) => {
+    const id = Number(cv.getAttribute('data-medley-wave'));
+    const song = state.medleySongs.find((s) => s.id === id);
+    if (!song || !song.buffer) return;
+    const redraw = bindInteractiveWaveScrubber(cv, song.buffer, {
+      mode: 'range',
+      getRange: () => ({
+        s: global.PureAudioEngine.parseTimestamp(song.start, 0),
+        e: global.PureAudioEngine.parseTimestamp(song.end, song.buffer.duration),
+      }),
+      onChange: (newS, newE) => {
+        song.start = global.PureAudioEngine.formatDuration(newS);
+        song.end = global.PureAudioEngine.formatDuration(newE);
+        const sInp = list.querySelector(`input[data-medley-id="${id}"][data-mfield="start"]`);
+        const eInp = list.querySelector(`input[data-medley-id="${id}"][data-mfield="end"]`);
+        const durEl = list.querySelector(`[data-medley-dur="${id}"]`);
+        if (sInp) sInp.value = song.start;
+        if (eInp) eInp.value = song.end;
+        if (durEl) {
+          const dStr = global.PureAudioEngine.formatDuration(Math.max(0, newE - newS));
+          durEl.textContent = `Selected: ${dStr} (${song.start} – ${song.end})`;
+        }
+        updateInspectorSummary();
+      },
+    });
+    medleyRedrawById.set(id, redraw);
+  });
 
   list.querySelectorAll('[data-medley-id]').forEach((inp) => {
     const syncMedleyInput = () => {
       const id = Number(inp.getAttribute('data-medley-id'));
       const f = inp.getAttribute('data-mfield');
       const song = state.medleySongs.find((s) => s.id === id);
-      if (song) song[f] = inp.value;
+      if (!song) return;
+      song[f] = inp.value;
+      const durEl = list.querySelector(`[data-medley-dur="${id}"]`);
+      if (durEl && song.buffer) {
+        const sSec = global.PureAudioEngine.parseTimestamp(song.start, 0);
+        const eSec = global.PureAudioEngine.parseTimestamp(song.end, song.buffer.duration);
+        const dStr = global.PureAudioEngine.formatDuration(Math.max(0, eSec - sSec));
+        durEl.textContent = `Selected: ${dStr} (${song.start} – ${song.end})`;
+      }
+      const redrawMini = medleyRedrawById.get(id);
+      if (redrawMini) redrawMini();
+      updateInspectorSummary();
     };
     inp.addEventListener('input', syncMedleyInput);
     inp.addEventListener('change', syncMedleyInput);

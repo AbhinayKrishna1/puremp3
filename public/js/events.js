@@ -76,6 +76,11 @@ export function bindEvents() {
     let dragStartY = 0;
     let dragCaptured = false;
     let dragCancelledForScroll = false;
+    let activeClipIdx = -1;
+    let activeDragMode = null; // 'start' | 'end' | 'slide' | 'new'
+    let initialClipS = 0;
+    let initialClipE = 0;
+    let didMutateClip = false;
 
     const ratioFromEvent = (ev) => {
       const rect = wfCanvas.getBoundingClientRect();
@@ -83,13 +88,85 @@ export function bindEvents() {
       return Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
     };
 
+    const syncClipRowInputsInPlace = (clip, dur) => {
+      const list = $('clip-list');
+      if (!list || !clip) return;
+      const sInp = list.querySelector(`input[data-clip-id="${clip.id}"][data-field="start"]`);
+      const eInp = list.querySelector(`input[data-clip-id="${clip.id}"][data-field="end"]`);
+      const durBadge = list.querySelector(`[data-clip-dur="${clip.id}"]`);
+      const spanBadge = list.querySelector(`[data-clip-span="${clip.id}"]`);
+      if (sInp) sInp.value = clip.start;
+      if (eInp) eInp.value = clip.end;
+      if (durBadge) {
+        const s = global.PureAudioEngine.parseTimestamp(clip.start, 0);
+        const e = global.PureAudioEngine.parseTimestamp(clip.end, dur);
+        const d = Math.max(0, e - s);
+        durBadge.textContent = `(${d.toFixed(1).replace(/\.0$/, '')}s)`;
+      }
+      if (spanBadge) {
+        spanBadge.textContent = `${clip.start} – ${clip.end}`;
+      }
+    };
+
     wfCanvas.addEventListener('pointerdown', (ev) => {
       if (!state.decodedBuffer) return;
+      const rect = wfCanvas.getBoundingClientRect();
+      if (!rect.width) return;
+
       dragStartRatio = ratioFromEvent(ev);
       dragStartX = ev.clientX;
       dragStartY = ev.clientY;
       dragCaptured = false;
       dragCancelledForScroll = false;
+      didMutateClip = false;
+      activeClipIdx = -1;
+      activeDragMode = 'new';
+
+      const dur = state.decodedBuffer.duration;
+      const localX = ev.clientX - rect.left;
+      const hitRadius = 22;
+
+      if (state.trimMode === 'clips' && state.clips.length > 0 && state.files.length <= 1 && dur > 0) {
+        let bestDist = Infinity;
+        for (let i = 0; i < state.clips.length; i++) {
+          const c = state.clips[i];
+          const s = Math.max(0, Math.min(dur, global.PureAudioEngine.parseTimestamp(c.start, 0)));
+          const e = Math.max(0, Math.min(dur, global.PureAudioEngine.parseTimestamp(c.end, dur)));
+          const xS = (s / dur) * rect.width;
+          const xE = (e / dur) * rect.width;
+          const dS = Math.abs(localX - xS);
+          const dE = Math.abs(localX - xE);
+          if (dS <= hitRadius && dS < bestDist) {
+            bestDist = dS;
+            activeClipIdx = i;
+            activeDragMode = 'start';
+            initialClipS = s;
+            initialClipE = e;
+          }
+          if (dE <= hitRadius && dE < bestDist) {
+            bestDist = dE;
+            activeClipIdx = i;
+            activeDragMode = 'end';
+            initialClipS = s;
+            initialClipE = e;
+          }
+        }
+
+        if (activeClipIdx === -1 && state.clips.length === 1) {
+          const c0 = state.clips[0];
+          const s0 = Math.max(0, Math.min(dur, global.PureAudioEngine.parseTimestamp(c0.start, 0)));
+          const e0 = Math.max(0, Math.min(dur, global.PureAudioEngine.parseTimestamp(c0.end, dur)));
+          const xS0 = (s0 / dur) * rect.width;
+          const xE0 = (e0 / dur) * rect.width;
+          if (localX > xS0 + hitRadius && localX < xE0 - hitRadius) {
+            activeClipIdx = 0;
+            activeDragMode = 'slide';
+            initialClipS = s0;
+            initialClipE = e0;
+          }
+        }
+      }
+
       if (ev.pointerType === 'mouse' && wfCanvas.setPointerCapture) {
         try {
           wfCanvas.setPointerCapture(ev.pointerId);
@@ -106,18 +183,46 @@ export function bindEvents() {
         if (dy > dx && dy > 6) {
           dragCancelledForScroll = true;
           dragStartRatio = null;
+          activeClipIdx = -1;
+          activeDragMode = null;
           return;
         }
-        if (dx > 6 && wfCanvas.setPointerCapture) {
+        if (dx > 5 && wfCanvas.setPointerCapture) {
           try {
             wfCanvas.setPointerCapture(ev.pointerId);
             dragCaptured = true;
           } catch (_) {}
         }
       }
+
+      const dur = state.decodedBuffer.duration;
+      const minLen = Math.min(1.0, Math.max(0.2, dur * 0.25));
       const curRatio = ratioFromEvent(ev);
-      if (Math.abs(curRatio - dragStartRatio) > 0.02) {
-        const dur = state.decodedBuffer.duration;
+
+      if (activeClipIdx >= 0 && state.clips[activeClipIdx] && dx > 3) {
+        const clip = state.clips[activeClipIdx];
+        let nextS = initialClipS;
+        let nextE = initialClipE;
+        if (activeDragMode === 'start') {
+          nextS = Math.max(0, Math.min(initialClipE - minLen, curRatio * dur));
+        } else if (activeDragMode === 'end') {
+          nextE = Math.max(initialClipS + minLen, Math.min(dur, curRatio * dur));
+        } else if (activeDragMode === 'slide') {
+          const rect = wfCanvas.getBoundingClientRect();
+          const deltaSec = rect.width ? ((ev.clientX - dragStartX) / rect.width) * dur : 0;
+          const winLen = Math.max(minLen, initialClipE - initialClipS);
+          nextS = Math.max(0, Math.min(dur - winLen, initialClipS + deltaSec));
+          nextE = nextS + winLen;
+        }
+        clip.start = global.PureAudioEngine.formatDuration(nextS);
+        clip.end = global.PureAudioEngine.formatDuration(nextE);
+        didMutateClip = true;
+        syncClipRowInputsInPlace(clip, dur);
+        drawWaveform();
+        return;
+      }
+
+      if (activeDragMode === 'new' && Math.abs(curRatio - dragStartRatio) > 0.02) {
         const a = Math.min(dragStartRatio, curRatio) * dur;
         const b = Math.max(dragStartRatio, curRatio) * dur;
         if (state.trimMode !== 'clips') {
@@ -131,23 +236,30 @@ export function bindEvents() {
         }
         state.clips[0].start = global.PureAudioEngine.formatDuration(a);
         state.clips[0].end = global.PureAudioEngine.formatDuration(Math.max(a + 1, b));
+        didMutateClip = true;
         drawWaveform();
       }
     });
 
-    const finishWaveDrag = (ev) => {
+    const finishWaveDrag = () => {
       if (dragStartRatio === null || dragCancelledForScroll || !state.decodedBuffer) {
         dragStartRatio = null;
         dragCancelledForScroll = false;
         dragCaptured = false;
+        activeClipIdx = -1;
+        activeDragMode = null;
+        didMutateClip = false;
         return;
       }
-      const endRatio = ratioFromEvent(ev);
-      const moved = Math.abs(endRatio - dragStartRatio) > 0.02;
+      const modeWasNew = activeDragMode === 'new';
+      const mutated = didMutateClip;
       dragStartRatio = null;
       dragCaptured = false;
-      if (moved) {
-        renderClipsList();
+      activeClipIdx = -1;
+      activeDragMode = null;
+      didMutateClip = false;
+      if (mutated) {
+        if (modeWasNew) renderClipsList();
         updateInspectorSummary();
       }
     };
@@ -156,6 +268,9 @@ export function bindEvents() {
       dragStartRatio = null;
       dragCancelledForScroll = false;
       dragCaptured = false;
+      activeClipIdx = -1;
+      activeDragMode = null;
+      didMutateClip = false;
     });
   }
 
