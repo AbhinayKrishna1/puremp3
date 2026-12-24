@@ -2,7 +2,7 @@ import { global, state, $ } from './state.js';
 import { requestJSON } from './api.js';
 import { seedClipsForDuration } from './configuration.js';
 import { revokeOldUrls, maybeShowTelegramAd } from './downloads.js';
-import { drawWaveform, renderTrimModeUI, renderClipsList, renderMedleyList } from './media.js';
+import { drawWaveform, renderTrimModeUI, renderClipsList, renderMedleyList, bindInteractiveWaveScrubber } from './media.js';
 import { updateInspectorSummary, hideError, showError, escapeHTML, applyActiveToolDSP, setProgress } from './processing.js';
 import { renderIcon } from './icons.js';
 import { refreshSlidingPills } from './hover-fx.js';
@@ -1113,11 +1113,22 @@ export function renderToolSpecificControls() {
               .join('')}
           </div>
 
-          <div class="voiceover-offset-row sub-divider">
+          <div class="voiceover-offset-row sub-divider stack-xs">
+            ${
+              hasMusic
+                ? `<div class="mini-wave-wrap">
+                     <canvas id="vo-offset-wave" class="mini-wave-scrubber" aria-label="Drag green handle to choose where your voice starts"></canvas>
+                     <div class="mini-wave-hint">
+                       <span>Drag green handle to choose where your voice enters in the song</span>
+                       <span id="vo-offset-readout" class="tabular">Entry: ${escapeHTML(state.overlayStartSec)}</span>
+                     </div>
+                   </div>`
+                : ''
+            }
             <div class="row-wrap">
               <label for="vo-start-input" class="text-xs font-semibold">Voice Starts At:</label>
               <input id="vo-start-input" type="text" class="time-input tabular" value="${escapeHTML(state.overlayStartSec)}" aria-label="Voice start time in music" />
-              <span class="text-xs text-muted">Keep <code>0:00</code> to start right away, or e.g. <code>0:14</code> after song intro</span>
+              <span class="text-xs text-muted">Keep <code>0:00</code> to start right away, or drag the green handle after the song intro</span>
             </div>
           </div>
         </div>
@@ -1447,9 +1458,33 @@ export function renderToolSpecificControls() {
     );
 
     const startInp = $('vo-start-input');
+    const voOffsetWave = $('vo-offset-wave');
+    const redrawVoWave =
+      state.decodedBuffer && voOffsetWave
+        ? bindInteractiveWaveScrubber(voOffsetWave, state.decodedBuffer, {
+            mode: 'marker',
+            getMarker: () => ({
+              markerSec: global.PureAudioEngine.parseTimestamp(state.overlayStartSec, 0),
+              spanSec: state.overlayVoiceBuffer ? state.overlayVoiceBuffer.duration : 10,
+            }),
+            onChange: (sec) => {
+              const fmt = global.PureAudioEngine.formatDuration(sec);
+              state.overlayStartSec = fmt;
+              if (startInp) startInp.value = fmt;
+              const ro = $('vo-offset-readout');
+              if (ro) ro.textContent = `Entry: ${fmt}`;
+              updateInspectorSummary();
+            },
+          })
+        : null;
+
     if (startInp) {
       const syncStartOffset = (e) => {
         state.overlayStartSec = e.target.value.trim() || '0:00';
+        const ro = $('vo-offset-readout');
+        if (ro) ro.textContent = `Entry: ${state.overlayStartSec}`;
+        if (redrawVoWave) redrawVoWave();
+        updateInspectorSummary();
       };
       startInp.addEventListener('input', syncStartOffset);
       startInp.addEventListener('change', syncStartOffset);

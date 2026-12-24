@@ -1897,6 +1897,38 @@ a.breadcrumb-link {
   touch-action: pan-y;
 }
 
+.mini-wave-wrap {
+  width: 100%;
+  margin-top: 0.15rem;
+}
+
+.mini-wave-scrubber {
+  width: 100%;
+  height: clamp(2.65rem, 6vw, 3.1rem);
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-solid);
+  border: var(--border-hairline) solid var(--border-subtle);
+  cursor: ew-resize;
+  touch-action: pan-y;
+  transition: border-color 0.16s ease;
+}
+
+.mini-wave-scrubber:hover {
+  border-color: var(--accent);
+}
+
+.mini-wave-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  margin-top: 0.22rem;
+}
+
 .audio-player {
   width: 100%;
   margin-top: 0.9rem;
