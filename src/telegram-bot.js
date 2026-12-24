@@ -576,8 +576,9 @@ export async function handleTelegramWebhook({
           parse_mode: 'Markdown',
           text:
             `*Audio Slice Lab Pro Pass (30 Days • No Auto-Renew)*\n\n` +
+            `• Export 320 kbps Studio HD Master MP3s on every tool\n` +
             `• Mix 3+ songs in Sangeet & Dance Medleys\n` +
-            `• 50 mins/day Studio AI Vocal & Music Separation\n` +
+            `• 50 mins/day Studio AI Vocal & Music Separation (5m free)\n` +
             `• Batch-convert multiple files to ZIP at once\n` +
             `• 100% Ad-Free Studio experience\n\n` +
             `Already bought a pass on UPI/Card? Open the studio and tap *Pro Pass -> Restore Pass* anytime!`,

@@ -19,7 +19,7 @@
       "activeLabel": "Pro Active",
       "passDays": 30,
       "freeMedleyMaxSongs": 2,
-      "freeAiMinutesPerDay": 10,
+      "freeAiMinutesPerDay": 5,
       "proAiMinutesPerDay": 50,
       "plans": [
         {
@@ -107,10 +107,10 @@
         }
       ],
       "perks": [
-        "Extended AI Vocal & Music Separation: Process up to 50 mins/day of songs & recordings (10 mins/day free)",
-        "Batch Processing: Convert multiple voice notes or videos simultaneously into one ZIP archive",
+        "320 kbps Studio HD Master: Export stage, DJ & car-ready 320 kbps MP3s on every tool (128k & 192k free)",
+        "Extended AI Vocal & Music Separation: Process up to 50 mins/day of songs & recordings (5 mins/day free)",
         "Extended Medley Sequences: Mix 3+ songs into full Sangeet & stage mashups (up to 2 songs free)",
-        "Distraction-Free Studio: Removes all display advertising and upgrade prompts across every workspace"
+        "Batch Processing & 100% Ad-Free Studio: Convert multiple files to ZIP with zero ads across all tools"
       ]
     },
     "adsense": {
@@ -175,8 +175,9 @@
         "kbps": 320,
         "label": "320 kbps",
         "sizeHint": "~2.4 MB / min",
-        "description": "Archival & stage sound systems",
-        "recommended": false
+        "description": "Studio HD for stage, DJ & car audio",
+        "recommended": false,
+        "proOnly": true
       }
     ],
     "initialClipRatios": [
@@ -542,14 +543,14 @@
         {
           "heading": "2. Free Access & Fair-Use Allowances",
           "paragraphs": [
-            "Standard single-file browser tools are available free of charge without creating an account. Free Dance Medley mixing supports combining up to 2 songs per mix, and Studio AI vocal/music separation includes a free daily fair-use allowance (currently 10 minutes of audio processed per 24-hour window) to keep server capacity fast and reliable for everyone.",
+            "Standard single-file browser tools with 128 kbps and 192 kbps MP3 export are available free of charge without creating an account. Free Dance Medley mixing supports combining up to 2 songs per mix, and Studio AI vocal/music separation includes a free daily fair-use allowance (currently 5 minutes of audio processed per 24-hour window) to keep server capacity fast and reliable for everyone.",
             "Automated scraping, bypassing rate limits or daily quotas, or reselling automated API access to our endpoints is strictly prohibited."
           ]
         },
         {
           "heading": "3. 30-Day Pro Pass, Portable Keys & Zero Auto-Renewal",
           "paragraphs": [
-            "Purchasing a Pro Pass unlocks 30 days of multi-file ZIP batch processing, extended 3+ song Dance & Sangeet medleys, ad-free workspace mode, and an expanded daily Studio AI allowance (currently 50 minutes per 24-hour window).",
+            "Purchasing a Pro Pass unlocks 30 days of 320 kbps Studio HD Master MP3 export, multi-file ZIP batch processing, extended 3+ song Dance & Sangeet medleys, ad-free workspace mode, and an expanded daily Studio AI allowance (currently 50 minutes per 24-hour window).",
             "Every Pro Pass is a one-time payment—never an auto-renewing subscription. Upon verified payment, an activation key (starting with ASL1- or PM3-) is issued immediately in your browser. We recommend copying and saving your Pro Key so you can activate it on your phone or laptop anytime during your active pass period."
           ]
         },

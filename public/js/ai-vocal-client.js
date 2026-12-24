@@ -1,6 +1,6 @@
 /**
  * Main-thread client for In-Browser Studio AI Vocal & Music Separation (UVR MDX-Net).
- * Enforces 10 mins/day Free & 50 mins/day Pro daily quotas via /api/ai/authorize,
+ * Enforces 5 mins/day Free & 50 mins/day Pro daily quotas via /api/ai/authorize,
  * runs Kim_Vocal_2 ONNX inside a dedicated Web Worker with mobile Wake Lock & low-RAM cleanup,
  * and derives Music = Original - Voice sample-accurately.
  */
@@ -105,7 +105,7 @@ export function formatAiQuotaBadgeText(explicitQuota = null) {
   }
   const defaultLimMins = wantPro
     ? Number(proCfg.proAiMinutesPerDay) || 50
-    : Number(proCfg.freeAiMinutesPerDay) || 10;
+    : Number(proCfg.freeAiMinutesPerDay) || 5;
   return `${wantPro ? 'Pro' : 'Free'} AI Quota: ${defaultLimMins} / ${defaultLimMins} mins left today`;
 }
 
@@ -852,7 +852,7 @@ export async function separateStemsSmart(buffer, onProgress = null) {
     return await activeLambdaJob.promise;
   }
 
-  // Enforce 10 min/day Free & 50 min/day Pro quota before starting a new AI separation run
+  // Enforce 5 min/day Free & 50 min/day Pro quota before starting a new AI separation run
   await authorizeAiQuota(buffer.duration);
 
   if (awsLambdaUrl && typeof global.fetch === 'function') {
