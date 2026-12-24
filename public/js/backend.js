@@ -1,8 +1,8 @@
 import { global, STORAGE_KEYS, state, $ } from './state.js';
 import { activateLicense, verifyLicense, requestJSON } from './api.js';
-import { renderAdSlots, syncProPricingUI } from './shell.js';
+import { renderAdSlots, renderBitrateCards, syncProPricingUI } from './shell.js';
 import { drawWaveform } from './media.js';
-import { showError } from './processing.js';
+import { showError, updateInspectorSummary } from './processing.js';
 import { openProModal } from './dialogs.js';
 import { renderIcon } from './icons.js';
 import { fetchAiQuotaStatus, refreshAiQuotaBadgeDOM } from './ai-vocal-client.js';
@@ -169,6 +169,9 @@ export function activateProUI(expiresAt) {
   const btn = $('pro-header-btn');
   btn.textContent = proCfg.activeLabel || '✓ Pro Active';
   btn.classList.add('pro-unlocked');
+  const resUpsell = $('result-pro-upsell');
+  if (resUpsell) resUpsell.classList.add('hidden');
+  renderBitrateCards();
   renderAdSlots();
   refreshAiQuotaBadgeDOM();
   fetchAiQuotaStatus();
@@ -184,8 +187,15 @@ export function deactivateProUI(options = {}) {
     localStorage.removeItem(STORAGE_KEYS.proToken);
     localStorage.removeItem(STORAGE_KEYS.licenseKey);
   }
+  const bitrates = (state.config && state.config.audioDefaults && state.config.audioDefaults.bitrates) || [];
+  const curMeta = bitrates.find((b) => Number(b.kbps) === Number(state.bitrate));
+  if (curMeta && curMeta.proOnly) {
+    state.bitrate = Number(state.config?.audioDefaults?.defaultBitrate) || 192;
+    updateInspectorSummary();
+  }
   $('pro-header-btn').classList.remove('pro-unlocked');
   syncProPricingUI();
+  renderBitrateCards();
   $('inprogress-ad-slot').classList.remove('hidden');
   $('leaderboard-ad-slot').classList.remove('hidden');
   renderAdSlots();

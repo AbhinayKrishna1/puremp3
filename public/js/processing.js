@@ -161,6 +161,20 @@ export async function runProcessingPipeline() {
   if (livePrevBtn) livePrevBtn.disabled = true;
 
   try {
+    if (state.activeTool.id !== 'compress') {
+      const bitrates = (state.config && state.config.audioDefaults && state.config.audioDefaults.bitrates) || [];
+      const selectedBitrateMeta = bitrates.find((b) => Number(b.kbps) === Number(state.bitrate));
+      if (
+        selectedBitrateMeta &&
+        selectedBitrateMeta.proOnly &&
+        !(await requireProAccess(
+          '320 kbps Studio HD Master quality is part of Pro Pass (128 kbps & 192 kbps MP3 are always free!).'
+        ))
+      ) {
+        return;
+      }
+    }
+
     if (state.activeTool.id === 'medley') {
       if (state.medleySongs.length < 2) {
         const mfInput = $('medley-file-input');
@@ -516,9 +530,16 @@ export function presentFinalResult({
         </div>`
       : '<div></div>';
 
+    const proUpsellHtml = state.isPro
+      ? ''
+      : `<button id="result-pro-upsell" type="button" class="btn btn-sm btn-dashed-accent" data-pro-upsell="1">✨ Remove Ads &amp; Unlock 320k Studio HD →</button>`;
+
     chainBar.innerHTML = `
       ${pillsHtml}
-      ${shareBtnHtml}
+      <div class="row-wrap">
+        ${proUpsellHtml}
+        ${shareBtnHtml}
+      </div>
     `;
     chainBar.classList.remove('hidden');
   }

@@ -279,6 +279,13 @@ export function bindEvents() {
   const chainBar = $('result-chain-bar');
   if (chainBar) {
     chainBar.addEventListener('click', async (e) => {
+      const proBtn = e.target && e.target.closest ? e.target.closest('[data-pro-upsell]') : null;
+      if (proBtn) {
+        openProModal(
+          'Unlock 100% Ad-Free Studio, 320 kbps Stage HD MP3, 50 mins/day AI Vocals & 3+ Song Medleys!'
+        );
+        return;
+      }
       const btn = e.target && e.target.closest ? e.target.closest('[data-chain-tool]') : null;
       if (!btn) return;
       const targetToolId = btn.getAttribute('data-chain-tool');

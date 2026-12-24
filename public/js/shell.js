@@ -1,6 +1,7 @@
 import { global, state, $ } from './state.js';
 import { updateInspectorSummary, escapeHTML } from './processing.js';
 import { openProModal, openLegal } from './dialogs.js';
+import { requireProAccess } from './backend.js';
 import { openTool, openGuide, openGuidesHub, getDynamicCategories, isSpaPlainClick } from './navigation.js';
 import { renderIcon } from './icons.js';
 import { initSiteHoverSystem } from './hover-fx.js';
@@ -692,14 +693,18 @@ function renderEnterpriseFooter(brand, legalPages) {
 export function renderBitrateCards() {
   const bitrates = (state.config.audioDefaults && state.config.audioDefaults.bitrates) || [];
   const container = $('bitrate-cards-container');
+  if (!container) return;
   container.innerHTML = bitrates
     .map((b) => {
       const isSel = Number(state.bitrate) === Number(b.kbps);
-      const rightTag = b.recommended
-        ? `<span class="tool-card-badge popular">Default</span>`
-        : `<span class="text-xs text-muted tabular">${escapeHTML(b.sizeHint || '')}</span>`;
+      const lockedPro = Boolean(b.proOnly && !state.isPro);
+      const rightTag = lockedPro
+        ? `<span class="tool-card-badge interactive">Pro HD</span>`
+        : b.recommended
+          ? `<span class="tool-card-badge popular">Default</span>`
+          : `<span class="text-xs text-muted tabular">${escapeHTML(b.sizeHint || '')}</span>`;
       return `
-        <button type="button" class="choice-card ${isSel ? 'selected' : ''}" data-kbps="${b.kbps}">
+        <button type="button" class="choice-card ${isSel ? 'selected' : ''}" data-kbps="${b.kbps}" data-pro-kbps="${lockedPro ? '1' : '0'}">
           <div class="row-between">
             <strong class="text-sm tabular">${escapeHTML(b.label)}</strong>
             ${rightTag}
@@ -711,8 +716,16 @@ export function renderBitrateCards() {
     .join('');
 
   container.querySelectorAll('[data-kbps]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      state.bitrate = Number(btn.getAttribute('data-kbps'));
+    btn.addEventListener('click', async () => {
+      const targetKbps = Number(btn.getAttribute('data-kbps'));
+      const meta = bitrates.find((x) => Number(x.kbps) === targetKbps);
+      if (meta && meta.proOnly && !state.isPro) {
+        const unlocked = await requireProAccess(
+          '320 kbps Studio HD Master quality is part of Pro Pass (128 kbps & 192 kbps MP3 are always free!).'
+        );
+        if (!unlocked) return;
+      }
+      state.bitrate = targetKbps;
       renderBitrateCards();
       updateInspectorSummary();
     })

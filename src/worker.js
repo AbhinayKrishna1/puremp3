@@ -1020,10 +1020,10 @@ export default {
       );
     }
 
-    // 5. Daily AI Separation Minute Quota (10 mins/day Free, 50 mins/day Pro)
+    // 5. Daily AI Separation Minute Quota (5 mins/day Free, 50 mins/day Pro)
     if (path === '/api/ai/status' || path === '/api/ai/authorize') {
       const proCfg = await loadDynamicProConfig(request, env);
-      const freeMins = Number(proCfg.freeAiMinutesPerDay) || 10;
+      const freeMins = Number(proCfg.freeAiMinutesPerDay) || 5;
       const proMins = Number(proCfg.proAiMinutesPerDay) || 50;
 
       const signingSecret = await getSigningSecret(env);
